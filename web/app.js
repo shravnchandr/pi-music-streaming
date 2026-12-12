@@ -215,17 +215,31 @@ async function start(track, { crossfade = false, record = true } = {}) {
     const useFade = crossfade && decks.length === 2 && !outgoing.paused;
     const incoming = useFade ? decks[1 - active] : outgoing;
 
-    if (record && current) {
-      history.push(current);
-      if (history.length > 100) history.shift();
-    }
-    current = track;
-    showTrack(track);
+    // Only move history and the UI once the track actually plays.
+    const commit = () => {
+      if (record && current) {
+        history.push(current);
+        if (history.length > 100) history.shift();
+      }
+      current = track;
+      showTrack(track);
+    };
 
     incoming.src = track.src;
     incoming.level = useFade ? 0 : 1;
     applyVolume(incoming);
-    await incoming.play();
+    try {
+      await incoming.play();
+    } catch (err) {
+      // Autoplay blocked: the track is loaded on the active deck, so show it and
+      // let the play button start it. On another deck, keep it for next time.
+      if (err?.name === "NotAllowedError") {
+        if (incoming === deck()) commit();
+        else { stopDeck(incoming); queue.unshift(track); }
+      }
+      throw err;
+    }
+    commit();
     errorStreak = 0;
     setStatus("");
 
