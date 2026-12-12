@@ -1,7 +1,7 @@
 # Lofi player: everything served from one origin.
 #   /          web app (/srv/lofi/web)
 #   /music/*   audio files; directory listings as JSON for the app
-#   /video/*   background loops (<name>.mp4 + <name>.jpg poster), listed as JSON
+#   /video/*   scenes: <scene>/NN.mp4 parts + poster.jpg, listed as JSON
 # Port 80 on the LAN for now; Tailscale HTTPS goes in front later.
 :80 {
 	handle_path /music/* {
@@ -19,7 +19,6 @@
 	handle {
 		root * /srv/lofi/web
 		encode gzip
-		header /sw.js Cache-Control "no-cache"
 		header Cache-Control "no-cache"
 		file_server
 	}

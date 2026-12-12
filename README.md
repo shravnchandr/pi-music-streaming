@@ -8,7 +8,7 @@ installable to your home screen.
 Mac (source of truth)                    Raspberry Pi (lofi-streamer)
   music/            ──┐                    Caddy :80
   backgrounds/*.mp4   │ deploy.sh --media    /          → /srv/lofi/web    (this repo's web/)
-    └ make-video.sh   ├──── rsync/SSH ────►  /music/*   → /srv/lofi/music  (+ JSON listings)
+    └ make-scenes.sh  ├──── rsync/SSH ────►  /music/*   → /srv/lofi/music  (+ JSON listings)
       → build/video/  │                      /video/*   → /srv/lofi/video
   web/              ──┘ deploy.sh
 ```
@@ -45,7 +45,7 @@ Each folder under `music/` shows up as a station in the player. Filenames like
 Each folder under `build/video/` is a **scene**: one walking-tour video cut into ~12 min
 parts. By default the player shuffles parts across *all* scenes and crossfades between them,
 so you drift between neighbourhoods. You can pin a single scene from the station sheet.
-Per-album colours live in `web/config.json`.
+Per-album colours and optional short scene names live in `web/config.json`.
 
 Data use: shuffled parts stream continuously (about 580 MB per hour of video at 720p).
 With Data Saver on (Android/Chrome) the player loops a single part instead, and the video
