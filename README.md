@@ -35,13 +35,13 @@ Open `http://<pi-hostname>.local/` and press play.
 |------|---------|
 | Changed the web app | `./deploy.sh` |
 | Added/removed music | drop files in `music/<Album>/`, then `./deploy.sh --media` |
-| New background scene | `scripts/make-video.sh <file> <scene-name> [part_s=150] [trim_s=30]`, then `./deploy.sh --media` |
+| New background scene | `scripts/make-video.sh <file> <scene-name> [part_min=12] [trim_s=30]`, then `./deploy.sh --media` |
 | Regenerate app icons | `scripts/make-icons.py` |
 
 Each folder under `music/` shows up as a station in the player. Filenames like
 `Title - Artist (128k).mp3` are shown as title and artist.
 
-Each folder under `build/video/` is a **scene**: a long video cut into ~2.5 min parts that
+Each folder under `build/video/` is a **scene**: a long video cut into ~12 min parts that
 the player shuffles and crossfades between, so the background never visibly repeats.
 Per-album colours and default scenes live in `web/config.json`.
 
