@@ -20,7 +20,7 @@ case "${1:-}" in
     exit
     ;;
   --media)
-    ls build/video/*.mp4 >/dev/null 2>&1 || { echo "No videos in build/video/. Run scripts/make-video.sh first." >&2; exit 1; }
+    ls build/video/*/poster.jpg >/dev/null 2>&1 || { echo "No scenes in build/video/. Run scripts/make-scenes.sh first." >&2; exit 1; }
     echo "==> music"
     "${RSYNC[@]}" music/ "$PI:$ROOT/music/"
     echo "==> video"
