@@ -13,7 +13,7 @@ Mac (source of truth)                    Raspberry Pi (lofi-streamer)
   web/              ──┘ deploy.sh
 ```
 
-Music, videos and `build/` never go in git. They're copied straight from your Mac to the Pi.
+Music, videos, album art and `build/` never go in git. They're copied straight from your Mac to the Pi.
 
 ## First-time setup
 
@@ -35,6 +35,7 @@ Open `http://<pi-hostname>.local/` and press play.
 |------|---------|
 | Changed the web app | `./deploy.sh` |
 | Added/removed music | drop files in `music/<Album>/`, then `./deploy.sh --media` |
+| Album art | `album_art/<Album>.jpg` (same name as the music folder), then `./deploy.sh --media` |
 | New background videos | drop them in `backgrounds/`, run `scripts/make-scenes.sh`, then `./deploy.sh --media` |
 | Re-encode one scene | `scripts/make-video.sh <file> <scene-name> [part_min=12] [trim_s=30]` |
 | Regenerate app icons | `scripts/make-icons.py` |

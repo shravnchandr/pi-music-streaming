@@ -34,6 +34,7 @@ ins.md
 
 # Background videos (large, live on the Pi)
 backgrounds/
+album_art/
 *.mp4
 *.webm
 *.mov

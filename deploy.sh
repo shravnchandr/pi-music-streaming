@@ -22,7 +22,19 @@ case "${1:-}" in
   --media)
     ls build/video/*/poster.jpg >/dev/null 2>&1 || { echo "No scenes in build/video/. Run scripts/make-scenes.sh first." >&2; exit 1; }
     echo "==> music"
-    "${RSYNC[@]}" music/ "$PI:$ROOT/music/"
+    # cover.jpg is excluded so --delete leaves the album art (below) alone.
+    "${RSYNC[@]}" --exclude cover.jpg music/ "$PI:$ROOT/music/"
+    echo "==> album art"
+    # album_art/<Album>.jpg -> /music/<Album>/cover.jpg, scaled down for phones.
+    rm -rf build/art
+    shopt -s nullglob
+    for f in album_art/*.{jpg,jpeg,png,webp}; do
+      album="$(basename "${f%.*}")"
+      [[ -d "music/$album" ]] || { echo "  skipping $f (no music/$album/)"; continue; }
+      mkdir -p "build/art/$album"
+      sips -Z 600 -s format jpeg -s formatOptions 82 "$f" --out "build/art/$album/cover.jpg" >/dev/null
+    done
+    [[ -d build/art ]] && rsync -rtz build/art/ "$PI:$ROOT/music/"
     echo "==> video"
     "${RSYNC[@]}" build/video/ "$PI:$ROOT/video/"
     ;;
