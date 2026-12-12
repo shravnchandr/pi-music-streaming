@@ -1,0 +1,21 @@
+# Phase 3: not installed yet.
+# Single origin: PWA at /, stream at /stream, API at /api/*.
+:8080 {
+	bind 127.0.0.1
+
+	handle /stream {
+		rewrite * /lofi
+		reverse_proxy 127.0.0.1:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8001
+	}
+
+	handle {
+		root * /opt/lofi-station/web
+		file_server
+	}
+}

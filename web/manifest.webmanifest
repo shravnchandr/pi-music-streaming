@@ -1,0 +1,9 @@
+{
+  "name": "Lofi Station",
+  "short_name": "Lofi",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1d1b26",
+  "theme_color": "#1d1b26",
+  "icons": []
+}

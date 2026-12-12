@@ -1,0 +1,30 @@
+# Secrets
+.env
+*.env
+!.env.example
+
+# Media (never commit audio; it lives in /srv/lofi on the Pi)
+Music/
+music/
+*.mp3
+*.ogg
+*.opus
+*.flac
+*.wav
+*.m4a
+!web/ambience/.gitkeep
+
+# Rendered configs
+config/icecast.xml
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
