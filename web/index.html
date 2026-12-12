@@ -2,16 +2,88 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Lofi Station</title>
-  <link rel="stylesheet" href="styles.css">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#16131f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Lofi</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <!-- Layers, back to front: blurred poster + album glow, video, legibility gradient -->
+  <div class="backdrop" aria-hidden="true"></div>
+  <div class="glow" aria-hidden="true"></div>
+  <video id="bg" muted loop playsinline preload="auto" aria-hidden="true"></video>
+  <div class="scrim" aria-hidden="true"></div>
+
   <main>
-    <h1>Lofi Station</h1>
-    <p>Player coming in Phase 5.</p>
-    <audio controls preload="none" src="/stream"></audio>
+    <header class="hud">
+      <button id="station" class="pill" type="button" aria-haspopup="dialog" aria-expanded="false" disabled>
+        <span class="dot" aria-hidden="true"></span>
+        <span id="station-name">Loading…</span>
+        <svg class="chev" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4"/></svg>
+      </button>
+    </header>
+
+    <section id="now" class="now hud" aria-live="polite">
+      <p id="title" class="title">Lofi</p>
+      <p id="artist" class="artist">&nbsp;</p>
+    </section>
+
+    <div class="controls hud">
+      <button id="prev" class="ghost" type="button" aria-label="Previous track" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6.5v11L9.5 12zM8 6H5.5v12H8z"/></svg>
+      </button>
+      <button id="play" class="play" type="button" aria-label="Play" disabled>
+        <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+        <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+      </button>
+      <button id="next" class="ghost" type="button" aria-label="Next track" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6.5v11l8.5-5.5zM16 6h2.5v12H16z"/></svg>
+      </button>
+    </div>
+
+    <div class="seek hud">
+      <span id="elapsed" class="time">0:00</span>
+      <input id="seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek" disabled>
+      <span id="duration" class="time">0:00</span>
+    </div>
+
+    <footer class="hud">
+      <div id="volume" class="volume" hidden>
+        <button id="mute" class="icon-btn" type="button" aria-label="Mute" aria-pressed="false">
+          <svg class="icon-vol" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <svg class="icon-muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+        <input id="vol" type="range" min="0" max="100" step="1" aria-label="Volume">
+      </div>
+      <p id="status" class="status" role="status"></p>
+      <button id="video-toggle" class="icon-btn" type="button" aria-pressed="true" aria-label="Background video" title="Background video (V)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 10.5l5-3v9l-5-3z"/><path class="slash" d="M3 4l18 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+    </footer>
   </main>
-  <script src="app.js" defer></script>
+
+  <!-- Shown only in zen mode -->
+  <div class="whisper" aria-hidden="true">
+    <time id="clock"></time>
+    <span id="whisper-title"></span>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <dialog id="picker" aria-labelledby="picker-title">
+    <div class="sheet">
+      <h2 id="picker-title" class="sheet-h">Station</h2>
+      <ul id="station-list" class="list"></ul>
+      <h2 id="scene-h" class="sheet-h" hidden>Scene</h2>
+      <ul id="scene-list" class="list" hidden></ul>
+    </div>
+  </dialog>
+
+  <script src="/app.js" type="module"></script>
 </body>
 </html>

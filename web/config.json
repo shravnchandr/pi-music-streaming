@@ -1,0 +1,15 @@
+{
+  "defaultColor": "#f4c98b",
+  "zenAfterSeconds": 7,
+  "albums": {
+    "Afternoon Jazz":            { "color": "#e0a458" },
+    "Bossa Lofi":                { "color": "#7fc4a8" },
+    "Journey Through Time":      { "color": "#a58fd6" },
+    "Lofi Girl x LEGO Building": { "color": "#f0c84a" },
+    "Lofi Girl x Secret Lair":   { "color": "#8f86e0" },
+    "Lofi Girl x The Sims":      { "color": "#72d08a" },
+    "Parisian Romance":          { "color": "#ec9fb0" },
+    "Summer in Rio":             { "color": "#f39a5d" }
+  },
+  "_help": "Per album: \"color\" tints the station dot and the video-off glow; \"scene\" picks a default background (the video's filename without .mp4)."
+}
