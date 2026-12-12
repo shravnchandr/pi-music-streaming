@@ -23,7 +23,7 @@ On the Mac:
 cp .env.example .env              # set PI_HOST=<user>@<pi-hostname>.local
 ssh-copy-id <user>@<pi>.local     # key login, once
 ./deploy.sh --setup               # installs Caddy on the Pi (asks for your sudo password)
-scripts/make-video.sh "backgrounds/<video>.mp4" <scene-name>   # -> build/video/<scene-name>/
+scripts/make-scenes.sh            # encodes each video in backgrounds/ into build/video/<scene>/
 ./deploy.sh --media               # copies web app, music and video
 ```
 
@@ -35,7 +35,8 @@ Open `http://<pi-hostname>.local/` and press play.
 |------|---------|
 | Changed the web app | `./deploy.sh` |
 | Added/removed music | drop files in `music/<Album>/`, then `./deploy.sh --media` |
-| New background scene | `scripts/make-video.sh <file> <scene-name> [part_min=12] [trim_s=30]`, then `./deploy.sh --media` |
+| New background videos | drop them in `backgrounds/`, run `scripts/make-scenes.sh`, then `./deploy.sh --media` |
+| Re-encode one scene | `scripts/make-video.sh <file> <scene-name> [part_min=12] [trim_s=30]` |
 | Regenerate app icons | `scripts/make-icons.py` |
 
 Each folder under `music/` shows up as a station in the player. Filenames like
