@@ -11,5 +11,5 @@
     "Parisian Romance":          { "color": "#ec9fb0" },
     "Summer in Rio":             { "color": "#f39a5d" }
   },
-  "_help": "Per album: \"color\" tints the station dot and the video-off glow; \"scene\" picks a default background (the video's filename without .mp4)."
+  "_help": "Per album: \"color\" tints the station dot and the video-off glow."
 }

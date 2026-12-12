@@ -26,7 +26,7 @@ html, body {
 
 /* ------------------------------------------------------------ layers --- */
 
-.backdrop, .glow, #bg, .scrim { position: fixed; inset: 0; }
+.backdrop, .glow, .bgv, .scrim { position: fixed; inset: 0; }
 
 /* Video-off (and loading) state: the scene's poster, heavily blurred and dimmed. */
 .backdrop {
@@ -42,15 +42,15 @@ html, body {
 }
 body.no-video .glow { opacity: 1; }
 
-#bg {
+.bgv {
   width: 100%;
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  transition: opacity 1.2s ease;
+  transition: opacity 1.5s ease;
 }
-#bg.ready { opacity: 1; }
-body.no-video #bg { opacity: 0; }
+.bgv.on { opacity: 1; }
+body.no-video .bgv { opacity: 0; }
 
 /* Shade only where text sits; leave the view clear. */
 .scrim {

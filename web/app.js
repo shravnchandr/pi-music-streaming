@@ -1,5 +1,5 @@
 // Lofi player: shuffles albums served by Caddy from /music/, crossfades where
-// the browser allows it, and keeps a looping scene from /video/ behind everything.
+// the browser allows it, and shuffles parts of a scene from /video/ behind everything.
 
 const CROSSFADE_S = 4;
 const AUDIO_EXT = /\.(mp3|m4a|aac|ogg|opus|flac|wav)$/i;
@@ -15,7 +15,7 @@ const ui = {
   prev: $("prev"), play: $("play"), next: $("next"),
   seek: $("seek"), elapsed: $("elapsed"), duration: $("duration"),
   volume: $("volume"), mute: $("mute"), vol: $("vol"),
-  status: $("status"), video: $("bg"), videoToggle: $("video-toggle"),
+  status: $("status"), videoToggle: $("video-toggle"),
   clock: $("clock"), whisperTitle: $("whisper-title"), toast: $("toast"),
 };
 
@@ -73,23 +73,33 @@ async function loadLibrary() {
   return albums.filter((a) => a.tracks.length).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Scenes are <name>.mp4 (or .webm) in /video/, with an optional <name>.jpg poster. */
+/**
+ * Scenes live in /video/. A folder is a scene whose .mp4/.webm files are parts
+ * shuffled like tracks, plus a poster.jpg. A loose <name>.mp4 (plus
+ * <name>.jpg) is a single-part scene that simply loops.
+ */
 async function loadScenes() {
+  const SMALL = new Set(["a", "an", "and", "at", "in", "of", "on", "the", "to"]);
+  const UPPER = new Set(["nyc", "usa", "uk"]);
+  const label = (id) => id.split(/[-_]+/).filter(Boolean).map((w, i) => (
+    UPPER.has(w) ? w.toUpperCase() : i > 0 && SMALL.has(w) ? w : w[0].toUpperCase() + w.slice(1)
+  )).join(" ");
   try {
     const items = await listDir("/video/");
     const byName = new Map(items.map((i) => [i.name, i]));
-    return items
-      .filter((i) => !i.is_dir && VIDEO_EXT.test(i.name))
-      .map((v) => {
-        const id = v.name.replace(VIDEO_EXT, "");
-        return {
-          id,
-          label: id.replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase()),
-          src: v.path,
-          poster: byName.get(`${id}.jpg`)?.path ?? null,
-        };
-      })
-      .sort((a, b) => a.label.localeCompare(b.label));
+    const folders = await Promise.all(items.filter((i) => i.is_dir).map(async (d) => {
+      const files = await listDir(d.path.endsWith("/") ? d.path : `${d.path}/`);
+      const parts = files.filter((f) => !f.is_dir && VIDEO_EXT.test(f.name)).map((f) => f.path).sort();
+      const poster = files.find((f) => /^poster\.(jpe?g|png|webp)$/i.test(f.name))?.path ?? null;
+      return { id: d.name, label: label(d.name), parts, poster };
+    }));
+    const loose = items.filter((i) => !i.is_dir && VIDEO_EXT.test(i.name)).map((v) => {
+      const id = v.name.replace(VIDEO_EXT, "");
+      return { id, label: label(id), parts: [v.path], poster: byName.get(`${id}.jpg`)?.path ?? null };
+    });
+    // make-video.sh writes poster.jpg last, so a folder without one is still encoding.
+    const ready = folders.filter((sc) => sc.poster);
+    return [...ready, ...loose].filter((sc) => sc.parts.length).sort((a, b) => a.label.localeCompare(b.label));
   } catch { return []; }
 }
 
@@ -351,13 +361,13 @@ function showTrack(track) {
   ui.duration.textContent = "0:00";
 
   if ("mediaSession" in navigator) {
-    const scene = currentScene();
+    const poster = currentPoster();
     navigator.mediaSession.metadata = new MediaMetadata({
       title: track.title,
       artist: track.artist,
       album: track.album,
       artwork: [
-        ...(scene?.poster ? [{ src: scene.poster, sizes: "1280x720", type: "image/jpeg" }] : []),
+        ...(poster ? [{ src: poster, sizes: "1280x720", type: "image/jpeg" }] : []),
         { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
       ],
     });
@@ -416,9 +426,8 @@ function renderPicker() {
     if (poster) s.style.backgroundImage = `url("${poster}")`;
     return s;
   };
-  const auto = sceneFor(station);
   ui.sceneList.replaceChildren(
-    listItem({ label: "Match station", meta: auto?.label ?? "", current: sceneChoice === AUTO, lead: thumb(auto?.poster), onPick: () => pickScene(AUTO) }),
+    listItem({ label: "Shuffle all scenes", meta: `${scenes.length}`, current: sceneChoice === AUTO, lead: thumb(currentPoster()), onPick: () => pickScene(AUTO) }),
     ...scenes.map((s) => listItem({ label: s.label, meta: "", current: sceneChoice === s.id, lead: thumb(s.poster), onPick: () => pickScene(s.id) })),
   );
 }
@@ -429,7 +438,6 @@ function pickStation(choice) {
   store.set("station", station);
   queue = [];
   renderStationPill();
-  applyScene();
   if (playing) advance({ crossfade: true });
   toast(stationLabel(station));
 }
@@ -449,13 +457,24 @@ ui.picker.addEventListener("click", (e) => { if (e.target === ui.picker) ui.pick
 
 let videoOn = store.get("video", !reducedMotion);
 
-function sceneFor(choice) {
-  const wanted = choice === ALL ? null : config.albums?.[choice]?.scene;
-  return scenes.find((s) => s.id === wanted) ?? scenes[0] ?? null;
+// Each part remembers its scene's poster (for the video-off backdrop and lock screen).
+const posterOf = new Map();
+
+/** The parts to shuffle: one pinned scene, or every part of every scene. */
+function currentPool() {
+  const pinned = sceneChoice !== AUTO && scenes.find((s) => s.id === sceneChoice);
+  const chosen = pinned ? [pinned] : scenes;
+  return { id: pinned ? pinned.id : AUTO, parts: chosen.flatMap((s) => s.parts) };
 }
 
-function currentScene() {
-  return (sceneChoice !== AUTO && scenes.find((s) => s.id === sceneChoice)) || sceneFor(station);
+function currentPoster() {
+  const src = screens[shown]?.dataset.src;
+  return (src && posterOf.get(src)) || scenes.find((s) => s.poster)?.poster || null;
+}
+
+function setPoster() {
+  const poster = currentPoster();
+  document.documentElement.style.setProperty("--poster", poster ? `url("${poster}")` : "none");
 }
 
 function pickScene(id) {
@@ -464,34 +483,95 @@ function pickScene(id) {
   applyScene();
 }
 
-function applyScene() {
-  const scene = currentScene();
-  document.documentElement.style.setProperty("--poster", scene?.poster ? `url("${scene.poster}")` : "none");
-  if (!scene) return applyVideo();
-  if (ui.video.dataset.scene !== scene.id) {
-    ui.video.classList.remove("ready");
-    ui.video.dataset.scene = scene.id;
-    // Let the old scene fade out before swapping sources.
-    setTimeout(() => {
-      if (ui.video.dataset.scene !== scene.id) return;
-      ui.video.poster = scene.poster ?? "";
-      ui.video.src = scene.src;
-      applyVideo();
-    }, ui.video.currentSrc ? 600 : 0);
-  } else {
-    applyVideo();
+// Two <video> screens: one visible, the other preloading the next random part.
+const screens = [...document.querySelectorAll(".bgv")];
+const PART_FADE_S = 1.5;
+let shown = 0;
+let pool = null;
+let partQueue = [];
+let swapping = false;
+// Data Saver (Android/Chrome) means: don't stream new parts, just loop one.
+const saveData = navigator.connection?.saveData === true;
+const loopOnly = () => saveData || (pool?.parts.length ?? 0) < 2;
+const videoActive = () => videoOn && !document.hidden;
+
+function nextPart() {
+  if (!partQueue.length) {
+    partQueue = pool.parts.slice();
+    for (let i = partQueue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [partQueue[i], partQueue[j]] = [partQueue[j], partQueue[i]];
+    }
+    if (partQueue.length > 1 && partQueue[0] === screens[shown].dataset.src) partQueue.push(partQueue.shift());
   }
+  return partQueue.shift();
 }
 
-ui.video.addEventListener("playing", () => ui.video.classList.add("ready"));
-ui.video.addEventListener("loadeddata", () => ui.video.classList.add("ready"));
+function load(screen, src) {
+  if (screen.dataset.src === src) return;
+  screen.dataset.src = src;
+  screen.src = src;
+}
+
+async function swapTo(src) {
+  if (swapping || !src) return;
+  swapping = true;
+  const incoming = screens[1 - shown];
+  const outgoing = screens[shown];
+  load(incoming, src);
+  incoming.currentTime = 0;
+  incoming.loop = loopOnly();
+  try { if (videoActive()) await incoming.play(); } catch { /* shows the poster backdrop instead */ }
+  incoming.classList.add("on");
+  outgoing.classList.remove("on");
+  shown = 1 - shown;
+  swapping = false;
+  setPoster();
+  // Once the crossfade is done, park the old screen and preload what comes next.
+  setTimeout(() => {
+    if (outgoing === screens[shown]) return;
+    outgoing.pause();
+    if (!loopOnly()) load(outgoing, nextPart());
+  }, PART_FADE_S * 1000 + 200);
+}
+
+screens.forEach((v) => {
+  const advanceIfDue = () => {
+    if (v !== screens[shown] || loopOnly() || swapping || !v.duration) return;
+    if (v.ended || v.duration - v.currentTime <= PART_FADE_S) swapTo(screens[1 - shown].dataset.src || nextPart());
+  };
+  v.addEventListener("timeupdate", advanceIfDue);
+  v.addEventListener("ended", advanceIfDue);
+  v.addEventListener("error", () => {
+    if (v === screens[shown] && v.dataset.src) setTimeout(() => { if (!loopOnly()) swapTo(nextPart()); }, 2000);
+  });
+});
+
+function applyScene() {
+  scenes.forEach((s) => s.parts.forEach((p) => posterOf.set(p, s.poster)));
+  const next = currentPool();
+  setPoster();
+  if (next.parts.length && next.id !== pool?.id) {
+    pool = next;
+    partQueue = [];
+    screens[1 - shown].removeAttribute("data-src");
+    swapTo(nextPart());
+  }
+  applyVideo();
+}
 
 function applyVideo() {
   document.body.classList.toggle("no-video", !videoOn);
   ui.videoToggle.setAttribute("aria-pressed", String(videoOn));
   ui.videoToggle.setAttribute("aria-label", videoOn ? "Turn background video off" : "Turn background video on");
-  if (videoOn && !document.hidden && ui.video.getAttribute("src")) ui.video.play().catch(() => {});
-  else ui.video.pause();
+  if (!videoActive()) { screens.forEach((v) => v.pause()); return; }
+  if (swapping) return; // swapTo() is already starting the incoming part
+  const visible = screens[shown];
+  screens.forEach((v) => { if (v !== visible) v.pause(); });
+  if (visible.dataset.src) {
+    visible.loop = loopOnly();
+    visible.play().catch(() => {});
+  }
 }
 
 function toggleVideo() {
@@ -634,6 +714,7 @@ async function boot() {
     albums = lib;
     scenes = sc;
     if (station !== ALL && !albums.some((a) => a.name === station)) station = ALL;
+    if (sceneChoice !== AUTO && !scenes.some((s) => s.id === sceneChoice)) sceneChoice = AUTO;
     renderStationPill();
     applyScene();
     document.documentElement.style.setProperty("--vibe", station === ALL ? config.defaultColor : colorFor(station));
