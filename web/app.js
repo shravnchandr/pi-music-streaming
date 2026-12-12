@@ -752,7 +752,9 @@ async function boot() {
     ]);
     config = { ...config, ...cfg };
     albums = lib;
-    scenes = sc;
+    // Optional friendly names from config.json; otherwise the folder name, title-cased.
+    scenes = sc.map((s) => ({ ...s, label: config.scenes?.[s.id] || s.label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
     if (station !== ALL && !albums.some((a) => a.name === station)) station = ALL;
     if (sceneChoice !== AUTO && !scenes.some((s) => s.id === sceneChoice)) sceneChoice = AUTO;
     renderStationPill();

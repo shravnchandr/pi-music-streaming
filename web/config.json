@@ -11,5 +11,15 @@
     "Parisian Romance":          { "color": "#ec9fb0" },
     "Summer in Rio":             { "color": "#f39a5d" }
   },
-  "_help": "Per album: \"color\" tints the station dot and the video-off glow."
+  "scenes": {
+    "morning-walk-in-the-rain-times-square-new-york":           "Times Square, Morning Rain",
+    "snowfall-new-york-city-broadway-times-square":             "Broadway Snowfall",
+    "snowfall-walk-times-square-nyc":                           "Times Square Snow Walk",
+    "walking-around-times-square-new-york-city":                "Times Square Stroll",
+    "walking-in-heavy-thunderstorm-nyc":                        "Heavy Thunderstorm",
+    "walking-in-the-rain-manhattan-nyc":                        "Manhattan Rain",
+    "walking-in-thunderstorm-manhattan-new-york-times-square":  "Times Square Thunderstorm",
+    "walking-in-times-square-snowfall-nyc":                     "Times Square Snowfall"
+  },
+  "_help": "Per album: \"color\" tints the station dot and the video-off glow. \"scenes\" maps a scene folder name to a shorter label (optional)."
 }
