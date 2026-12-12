@@ -15,6 +15,7 @@
   --accent: #f4c98b;
   --vibe: #f4c98b;          /* set per album from config.json */
   --poster: none;           /* set per scene */
+  --cover: none;            /* set per album (album art) */
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   color-scheme: dark;
 }
@@ -35,12 +36,15 @@ html, body {
 
 .backdrop, .glow, .bgv, .scrim { position: fixed; inset: 0; }
 
-/* Video-off (and loading) state: the scene's poster, heavily blurred and dimmed. */
+/* Video-off (and loading) state: the scene's poster, heavily blurred and dimmed.
+   With video off, the album art takes its place once music is playing. */
 .backdrop {
   inset: -60px;
   background: #16131f var(--poster) center / cover no-repeat;
   filter: blur(36px) brightness(0.42) saturate(1.15);
+  transition: background-image 1.2s ease;
 }
+body.no-video.has-cover .backdrop { background-image: var(--cover); filter: blur(48px) brightness(0.4) saturate(1.2); }
 .glow {
   background: radial-gradient(ellipse 70% 55% at 50% 62%,
     color-mix(in srgb, var(--vibe) 30%, transparent), transparent 70%);
@@ -133,6 +137,17 @@ button svg { fill: currentColor; display: block; }
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.55);
 }
 .now.swap { animation: swap-in 0.7s var(--ease); }
+.cover {
+  display: block;
+  width: clamp(4.5rem, 14vh, 7.5rem);
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0 auto 1rem;
+  border-radius: 10px;
+  object-fit: cover;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--line);
+}
+.cover[hidden] { display: none; }
 @keyframes swap-in {
   from { opacity: 0; transform: translateY(8px); filter: blur(4px); }
   to   { opacity: 1; transform: none; filter: none; }
@@ -381,6 +396,14 @@ dialog[open] { animation: pop-in 0.22s var(--ease); }
 .list button[aria-current="true"] { background: rgba(255, 255, 255, 0.12); }
 .list .count { font-size: 0.8rem; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
 .list .check { width: 1rem; color: var(--accent); }
+.album-thumb {
+  width: 1.9rem;
+  height: 1.9rem;
+  flex: none;
+  border-radius: 5px;
+  background: #222 center / cover no-repeat;
+  box-shadow: 0 0 0 1px var(--line);
+}
 .scene-thumb {
   width: 2.6rem;
   height: 1.6rem;
@@ -426,3 +449,4 @@ dialog[open] { animation: pop-in 0.22s var(--ease); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+#station-list .dot { margin: 0 0.65rem; } /* line names up with the album art */

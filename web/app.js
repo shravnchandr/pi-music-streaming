@@ -11,7 +11,7 @@ const $ = (id) => document.getElementById(id);
 const ui = {
   station: $("station"), stationName: $("station-name"), picker: $("picker"),
   stationList: $("station-list"), sceneH: $("scene-h"), sceneList: $("scene-list"),
-  now: $("now"), title: $("title"), artist: $("artist"),
+  now: $("now"), cover: $("cover"), title: $("title"), artist: $("artist"),
   prev: $("prev"), play: $("play"), next: $("next"),
   seek: $("seek"), elapsed: $("elapsed"), duration: $("duration"),
   volume: $("volume"), mute: $("mute"), vol: $("vol"),
@@ -66,9 +66,10 @@ async function loadLibrary() {
   const dirs = (await listDir("/music/")).filter((i) => i.is_dir);
   const albums = await Promise.all(dirs.map(async (d) => {
     const dirPath = d.path.endsWith("/") ? d.path : `${d.path}/`;
-    const files = (await listDir(dirPath)).filter((f) => !f.is_dir && AUDIO_EXT.test(f.name));
+    const files = (await listDir(dirPath)).filter((f) => !f.is_dir);
     const name = d.name.normalize("NFC");
-    return { name, tracks: files.map((f) => ({ src: f.path, album: name, ...parseName(f.name) })) };
+    const cover = files.find((f) => /^cover\.(jpe?g|png|webp)$/i.test(f.name))?.path ?? null;
+    return { name, cover, tracks: files.filter((f) => AUDIO_EXT.test(f.name)).map((f) => ({ src: f.path, album: name, ...parseName(f.name) })) };
   }));
   return albums.filter((a) => a.tracks.length).sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -363,6 +364,7 @@ function showTrack(track) {
   ui.whisperTitle.textContent = track.artist ? `${track.title} — ${track.artist}` : track.title;
   document.title = `${track.title} · Lofi`;
   document.documentElement.style.setProperty("--vibe", colorFor(track.album));
+  showCover(coverFor(track.album));
 
   ui.now.classList.remove("swap");
   void ui.now.offsetWidth; // restart the animation
@@ -376,16 +378,28 @@ function showTrack(track) {
 
   if ("mediaSession" in navigator) {
     const poster = currentPoster();
+    const cover = coverFor(track.album);
     navigator.mediaSession.metadata = new MediaMetadata({
       title: track.title,
       artist: track.artist,
       album: track.album,
       artwork: [
+        ...(cover ? [{ src: cover, sizes: "600x600", type: "image/jpeg" }] : []),
         ...(poster ? [{ src: poster, sizes: "1280x720", type: "image/jpeg" }] : []),
         { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
       ],
     });
   }
+}
+
+const coverFor = (album) => albums.find((a) => a.name === album)?.cover ?? null;
+
+/** The small cover above the title, and the blurred backdrop when video is off. */
+function showCover(src) {
+  document.documentElement.style.setProperty("--cover", src ? `url("${src}")` : "none");
+  document.body.classList.toggle("has-cover", Boolean(src));
+  ui.cover.hidden = !src;
+  if (src && ui.cover.getAttribute("src") !== src) ui.cover.src = src;
 }
 
 // ---------------------------------------------------------------- stations ---
@@ -423,11 +437,19 @@ function renderPicker() {
     if (color) s.style.setProperty("--c", color);
     return s;
   };
+  // Album art when there is some, otherwise the album's colour dot.
+  const art = (a) => {
+    if (!a.cover) return dot(colorFor(a.name));
+    const s = document.createElement("span");
+    s.className = "album-thumb";
+    s.style.backgroundImage = `url("${a.cover}")`;
+    return s;
+  };
   ui.stationList.replaceChildren(
     listItem({ label: "Shuffle everything", meta: `${total}`, current: station === ALL, lead: dot(null, true), onPick: () => pickStation(ALL) }),
     ...albums.map((a) => listItem({
       label: a.name, meta: `${a.tracks.length}`, current: station === a.name,
-      lead: dot(colorFor(a.name)), onPick: () => pickStation(a.name),
+      lead: art(a), onPick: () => pickStation(a.name),
     })),
   );
 
