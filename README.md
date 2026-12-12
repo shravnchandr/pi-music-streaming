@@ -42,9 +42,10 @@ Open `http://<pi-hostname>.local/` and press play.
 Each folder under `music/` shows up as a station in the player. Filenames like
 `Title - Artist (128k).mp3` are shown as title and artist.
 
-Each folder under `build/video/` is a **scene**: a long video cut into ~12 min parts that
-the player shuffles and crossfades between, so the background never visibly repeats.
-Per-album colours and default scenes live in `web/config.json`.
+Each folder under `build/video/` is a **scene**: one walking-tour video cut into ~12 min
+parts. By default the player shuffles parts across *all* scenes and crossfades between them,
+so you drift between neighbourhoods. You can pin a single scene from the station sheet.
+Per-album colours live in `web/config.json`.
 
 Data use: shuffled parts stream continuously (about 580 MB per hour of video at 720p).
 With Data Saver on (Android/Chrome) the player loops a single part instead, and the video

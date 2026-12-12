@@ -664,11 +664,12 @@ ui.mute.addEventListener("click", toggleMute);
 ui.vol.addEventListener("input", () => setMaster(Number(ui.vol.value) / 100));
 
 document.addEventListener("keydown", (e) => {
-  wake();
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  // Z decides for itself whether to wake or doze; waking first would always re-enter zen.
+  if (key !== "z" || e.metaKey || e.ctrlKey || e.altKey) wake();
   if (ui.picker.open || e.metaKey || e.ctrlKey || e.altKey) return;
   const onRange = e.target instanceof HTMLInputElement && e.target.type === "range";
   const onButton = e.target instanceof HTMLButtonElement;
-  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
 
   const actions = {
     " ": () => !onButton && togglePlay(),
