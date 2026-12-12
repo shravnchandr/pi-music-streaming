@@ -2,7 +2,7 @@
 
 A personal, context-aware lofi radio station for a Raspberry Pi 4: time-of-day moods,
 a rain layer that follows real local weather, and a PWA player with an ambient mixer
-and focus timer. Full build spec: [`ins.md`](ins.md).
+and focus timer.
 
 ## Status
 
