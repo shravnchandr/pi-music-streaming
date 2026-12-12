@@ -1,21 +1,26 @@
-# Phase 3: not installed yet.
-# Single origin: PWA at /, stream at /stream, API at /api/*.
-:8080 {
-	bind 127.0.0.1
-
-	handle /stream {
-		rewrite * /lofi
-		reverse_proxy 127.0.0.1:8000 {
-			flush_interval -1
-		}
+# Lofi player: everything served from one origin.
+#   /          web app (/srv/lofi/web)
+#   /music/*   audio files; directory listings as JSON for the app
+#   /video/*   background loops (<name>.mp4 + <name>.jpg poster), listed as JSON
+# Port 80 on the LAN for now; Tailscale HTTPS goes in front later.
+:80 {
+	handle_path /music/* {
+		root * /srv/lofi/music
+		header Cache-Control "public, max-age=86400"
+		file_server browse
 	}
 
-	handle /api/* {
-		reverse_proxy 127.0.0.1:8001
+	handle_path /video/* {
+		root * /srv/lofi/video
+		header Cache-Control "public, max-age=604800"
+		file_server browse
 	}
 
 	handle {
-		root * /opt/lofi-station/web
+		root * /srv/lofi/web
+		encode gzip
+		header /sw.js Cache-Control "no-cache"
+		header Cache-Control "no-cache"
 		file_server
 	}
 }

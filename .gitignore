@@ -31,3 +31,12 @@ __pycache__/
 
 # Local build spec
 ins.md
+
+# Background videos (large, live on the Pi)
+backgrounds/
+*.mp4
+*.webm
+*.mov
+
+# Generated media
+build/

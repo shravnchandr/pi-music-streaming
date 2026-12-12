@@ -1,63 +1,76 @@
-# Lofi Station
+# Lofi
 
-A personal, context-aware lofi radio station for a Raspberry Pi 4: time-of-day moods,
-a rain layer that follows real local weather, and a PWA player with an ambient mixer
-and focus timer.
-
-## Status
-
-| Phase | Scope | State |
-|-------|-------|-------|
-| 1 | Icecast + Liquidsoap stream on LAN | config written, not yet deployed |
-| 2 | Time-of-day moods | – |
-| 3 | Caddy + Tailscale remote access | – |
-| 4 | Weather brain (controller) | – |
-| 5 | PWA player | – |
-| 6 | Hardening & ops | – |
-
-## Layout
+A personal lofi player. A Raspberry Pi 4 serves your music and a looping background
+video, and a small web app plays them: shuffle by album, crossfades, lock-screen controls,
+installable to your home screen.
 
 ```
-config/            station.toml, icecast.xml.template, Caddyfile, liquidsoap/station.liq
-controller/        FastAPI mood controller (Phase 4)
-web/               PWA player (Phase 5)
-systemd/           service units
-tests/             pytest
-install.sh         idempotent installer (run on the Pi)
+Mac (source of truth)                    Raspberry Pi (lofi-streamer)
+  music/            ──┐                    Caddy :80
+  backgrounds/*.mp4   │ deploy.sh --media    /          → /srv/lofi/web    (this repo's web/)
+    └ make-video.sh   ├──── rsync/SSH ────►  /music/*   → /srv/lofi/music  (+ JSON listings)
+      → build/video/  │                      /video/*   → /srv/lofi/video
+  web/              ──┘ deploy.sh
 ```
 
-On the Pi, `install.sh` deploys to:
+Music, videos and `build/` never go in git. They're copied straight from your Mac to the Pi.
 
-| Path | What |
-|------|------|
-| `/etc/lofi-station/lofi.env` | secrets (copied from repo `.env`, mode 640) |
-| `/etc/lofi-station/station.liq` | Liquidsoap script |
-| `/etc/icecast2/icecast.xml` | rendered from template (stock config backed up to `.orig`) |
-| `/srv/lofi/music/{morning,day,evening,night,fallback}/` | music |
-| `/srv/lofi/ambience/` | server-side ambience loops |
+## First-time setup
 
-## Setup (fresh Pi)
-
-1. Flash Raspberry Pi OS Lite 64-bit, enable SSH, boot, `sudo apt update && sudo apt full-upgrade`.
-2. `git clone <this repo> ~/lofi-station && cd ~/lofi-station`
-3. `sudo ./install.sh`
-   - Checks OS/arch/disk, installs Icecast2 + Liquidsoap, and stops if Liquidsoap is older than 2.2.
-   - Creates `.env` with random passwords on first run (never committed).
-   - Creates the `lofi` system user and `/srv/lofi` tree, and generates test tones if there's no music yet.
-4. Listen from another device on the LAN: `http://<pi-ip>:8000/lofi` (VLC → Open Network Stream).
-
-Re-run `sudo ./install.sh` after any config change; it's safe to re-run.
-
-## Adding music
-
-Copy files into the mood folders, e.g. `scp *.mp3 pi@<pi>:/srv/lofi/music/day/`.
-Playlists reload automatically. Your login user is added to the `lofi` group (log out and
-back in once). **Only add music you're licensed to stream, and record it in `CREDITS.md`.**
-
-## Operations
+On the Mac:
 
 ```sh
-systemctl status lofi-liquidsoap icecast2
-journalctl -u lofi-liquidsoap -f
-curl -I http://localhost:8000/lofi
+cp .env.example .env              # set PI_HOST=<user>@<pi-hostname>.local
+ssh-copy-id <user>@<pi>.local     # key login, once
+./deploy.sh --setup               # installs Caddy on the Pi (asks for your sudo password)
+scripts/make-video.sh "backgrounds/<video>.mp4"   # -> build/video/bg.mp4 + poster.jpg
+./deploy.sh --media               # copies web app, music and video
 ```
+
+Open `http://<pi-hostname>.local/` and press play.
+
+## Everyday use
+
+| Task | Command |
+|------|---------|
+| Changed the web app | `./deploy.sh` |
+| Added/removed music | drop files in `music/<Album>/`, then `./deploy.sh --media` |
+| New background video | `scripts/make-video.sh <file> [start_s] [loop_s]`, then `./deploy.sh --media` |
+| Regenerate app icons | `scripts/make-icons.py` |
+
+Each folder under `music/` shows up as an album in the player. Filenames like
+`Title - Artist (128k).mp3` are shown as title and artist.
+
+## Test locally (no Pi)
+
+```sh
+brew install caddy
+sed -e 's#:80 {#:8787 {#' -e "s#/srv/lofi/music#$PWD/music#" \
+    -e "s#/srv/lofi/video#$PWD/build/video#" -e "s#/srv/lofi/web#$PWD/web#" \
+    config/Caddyfile > /tmp/Caddyfile.local
+caddy run --adapter caddyfile --config /tmp/Caddyfile.local   # http://localhost:8787
+```
+
+## Platform notes
+
+- **iPhone/iPad:** iOS doesn't let web pages change audio volume, so tracks switch with a
+  short gap instead of a crossfade. Playback continues with the screen locked.
+- **Android / desktop:** 4-second crossfades.
+- The background video pauses whenever the page isn't visible, to save battery and data,
+  and can be turned off in the player. It's off by default if your device asks for reduced motion.
+
+## Roadmap
+
+- [ ] Remote access over HTTPS with Tailscale
+- [ ] Time-of-day moods (albums picked by time of day)
+- [ ] Weather-aware rain layer (Open-Meteo, client-side)
+- [ ] Focus timer (Pomodoro with soft chimes)
+- [ ] Ambient mixer (rain, café, tape hiss)
+
+### Future: radio mode
+
+A continuous shared stream (Liquidsoap → Icecast) that any radio app or VLC can play.
+We parked it because Debian's `liquidsoap` 2.3.2 crashes on Raspberry Pi OS (trixie):
+it segfaults against the Pi's own ffmpeg build (`+rpt` packages). When we revisit it,
+the official arm64 trixie `.deb` from https://github.com/savonet/liquidsoap/releases
+(v2.4.x) is the thing to test first.
