@@ -497,13 +497,17 @@ function pickScene(id) {
   applyScene();
 }
 
-// Two <video> screens: one visible, the other preloading the next random part.
+// Two <video> screens: one visible, the other empty until it preloads the next
+// random part shortly before it's needed.
 const screens = [...document.querySelectorAll(".bgv")];
 const PART_FADE_S = 1.5;
+const PRELOAD_S = 30;
 let shown = 0;
 let pool = null;
 let partQueue = [];
 let swapping = false;
+let pendingSrc = null; // a swap asked for while another was still starting
+let needsSwap = false; // the scene changed while the video was off or hidden
 // Data Saver (Android/Chrome) means: don't stream new parts, just loop one.
 const saveData = navigator.connection?.saveData === true;
 const loopOnly = () => saveData || (pool?.parts.length ?? 0) < 2;
@@ -527,8 +531,18 @@ function load(screen, src) {
   screen.src = src;
 }
 
+/** Drop a screen's video so the browser stops buffering it and frees the memory. */
+function unload(screen) {
+  if (!screen.dataset.src) return;
+  delete screen.dataset.src;
+  screen.pause();
+  screen.removeAttribute("src");
+  screen.load();
+}
+
 async function swapTo(src) {
-  if (swapping || !src) return;
+  if (!src) return;
+  if (swapping) { pendingSrc = src; return; }
   swapping = true;
   const incoming = screens[1 - shown];
   const outgoing = screens[shown];
@@ -541,18 +555,22 @@ async function swapTo(src) {
   shown = 1 - shown;
   swapping = false;
   setPoster();
-  // Once the crossfade is done, park the old screen and preload what comes next.
-  setTimeout(() => {
-    if (outgoing === screens[shown]) return;
-    outgoing.pause();
-    if (!loopOnly()) load(outgoing, nextPart());
-  }, PART_FADE_S * 1000 + 200);
+  // Once the crossfade is done, empty the old screen. The next part loads near the end.
+  setTimeout(() => { if (outgoing !== screens[shown]) unload(outgoing); }, PART_FADE_S * 1000 + 200);
+  if (pendingSrc) {
+    const next = pendingSrc;
+    pendingSrc = null;
+    swapTo(next);
+  }
 }
 
 screens.forEach((v) => {
   const advanceIfDue = () => {
     if (v !== screens[shown] || loopOnly() || swapping || !v.duration) return;
-    if (v.ended || v.duration - v.currentTime <= PART_FADE_S) swapTo(screens[1 - shown].dataset.src || nextPart());
+    const left = v.duration - v.currentTime;
+    const spare = screens[1 - shown];
+    if (v.ended || left <= PART_FADE_S) swapTo(spare.dataset.src || nextPart());
+    else if (left <= PRELOAD_S && !spare.dataset.src) load(spare, nextPart());
   };
   v.addEventListener("timeupdate", advanceIfDue);
   v.addEventListener("ended", advanceIfDue);
@@ -568,8 +586,10 @@ function applyScene() {
   if (next.parts.length && next.id !== pool?.id) {
     pool = next;
     partQueue = [];
-    screens[1 - shown].removeAttribute("data-src");
-    swapTo(nextPart());
+    if (!swapping) unload(screens[1 - shown]);
+    // Don't download anything while the video is off; start the new scene when it's shown.
+    if (videoActive()) swapTo(nextPart());
+    else needsSwap = true;
   }
   applyVideo();
 }
@@ -580,6 +600,11 @@ function applyVideo() {
   ui.videoToggle.setAttribute("aria-label", videoOn ? "Turn background video off" : "Turn background video on");
   if (!videoActive()) { screens.forEach((v) => v.pause()); return; }
   if (swapping) return; // swapTo() is already starting the incoming part
+  if (needsSwap) {
+    needsSwap = false;
+    swapTo(nextPart());
+    return;
+  }
   const visible = screens[shown];
   screens.forEach((v) => { if (v !== visible) v.pause(); });
   if (visible.dataset.src) {
