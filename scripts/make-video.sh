@@ -1,29 +1,42 @@
 #!/usr/bin/env bash
-# Turn a long background video into a small, seamless loop for the player.
-#   scripts/make-video.sh <input.mp4> [start_seconds=600] [loop_seconds=240] [name]
-# Output: build/video/<name>.mp4 (no audio, 720p30, faststart) + build/video/<name>.jpg
-# <name> defaults to a slug of the input filename; each pair shows up as a scene in the player.
+# Turn a long background video into a "scene": a folder of short parts the
+# player shuffles through (crossfading between them), like tracks in an album.
+#   scripts/make-video.sh <input.mp4> [name] [part_seconds=150] [trim_seconds=30]
+# Output: build/video/<name>/NN.mp4 (no audio, 720p30, faststart) + poster.jpg
+# <name> defaults to a slug of the input filename. trim_seconds is cut from
+# both ends to drop intros/outros.
 set -euo pipefail
 
-in="${1:?usage: make-video.sh <input> [start] [duration]}"
-start="${2:-600}"
-dur="${3:-240}"
-fade=2
-name="${4:-$(basename "${in%.*}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-|-$//g')}"
-out_dir="$(cd "$(dirname "$0")/.." && pwd)/build/video"
+in="${1:?usage: make-video.sh <input> [name] [part_seconds] [trim_seconds]}"
+name="${2:-$(basename "${in%.*}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-|-$//g')}"
+part="${3:-150}"
+trim="${4:-30}"
+out_dir="$(cd "$(dirname "$0")/.." && pwd)/build/video/$name"
+
+total="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$in" | cut -d. -f1)"
+length=$((total - 2 * trim))
+((length > 0)) || { echo "Video too short to trim ${trim}s from each end" >&2; exit 1; }
+
+rm -rf "$out_dir"
 mkdir -p "$out_dir"
+echo "Encoding $((length / 60)) min into ~$(((length + part - 1) / part)) parts of ${part}s -> $out_dir"
 
-# Input 0 (A) = the first `fade` seconds; input 1 (B) = the `dur` seconds after it.
-# A is crossfaded over B's tail, so B's last frame flows into B's first frame.
-v='fps=30,scale=-2:720,setsar=1,format=yuv420p'
 ffmpeg -hide_banner -loglevel warning -stats -y \
-  -ss "$start" -t "$fade" -i "$in" \
-  -ss "$((start + fade))" -t "$dur" -i "$in" \
-  -filter_complex "[0:v]${v}[a];[1:v]${v}[b];[b][a]xfade=transition=fade:duration=${fade}:offset=$((dur - fade)),format=yuv420p[v]" \
-  -map "[v]" -an -c:v libx264 -preset slow -crf 28 -profile:v high -movflags +faststart \
-  "$out_dir/$name.mp4"
-[[ -s "$out_dir/$name.mp4" ]] || { echo "encode produced no output" >&2; exit 1; }
+  -ss "$trim" -t "$length" -i "$in" \
+  -vf "fps=30,scale=-2:720,setsar=1,format=yuv420p" \
+  -an -c:v libx264 -preset medium -crf 28 -profile:v high \
+  -force_key_frames "expr:gte(t,n_forced*${part})" \
+  -f segment -segment_time "$part" -reset_timestamps 1 \
+  -segment_format_options movflags=+faststart \
+  "$out_dir/%02d.mp4"
 
-ffmpeg -hide_banner -loglevel error -y -ss 5 -i "$out_dir/$name.mp4" -frames:v 1 -q:v 4 "$out_dir/$name.jpg"
+# A very short leftover part would flash by; drop it.
+parts=("$out_dir"/*.mp4)
+last="${parts[${#parts[@]}-1]}"
+last_len="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$last" | cut -d. -f1)"
+if ((${#parts[@]} > 1 && last_len < part / 2)); then rm "$last"; fi
 
-ls -lh "$out_dir"
+ffmpeg -hide_banner -loglevel error -y -ss 5 -i "$out_dir/00.mp4" -frames:v 1 -q:v 4 "$out_dir/poster.jpg"
+
+ls -lh "$out_dir" | tail -n +2
+du -sh "$out_dir"

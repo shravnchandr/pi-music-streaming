@@ -23,7 +23,7 @@ On the Mac:
 cp .env.example .env              # set PI_HOST=<user>@<pi-hostname>.local
 ssh-copy-id <user>@<pi>.local     # key login, once
 ./deploy.sh --setup               # installs Caddy on the Pi (asks for your sudo password)
-scripts/make-video.sh "backgrounds/<video>.mp4"   # -> build/video/bg.mp4 + poster.jpg
+scripts/make-video.sh "backgrounds/<video>.mp4" <scene-name>   # -> build/video/<scene-name>/
 ./deploy.sh --media               # copies web app, music and video
 ```
 
@@ -35,11 +35,19 @@ Open `http://<pi-hostname>.local/` and press play.
 |------|---------|
 | Changed the web app | `./deploy.sh` |
 | Added/removed music | drop files in `music/<Album>/`, then `./deploy.sh --media` |
-| New background video | `scripts/make-video.sh <file> [start_s] [loop_s]`, then `./deploy.sh --media` |
+| New background scene | `scripts/make-video.sh <file> <scene-name> [part_s=150] [trim_s=30]`, then `./deploy.sh --media` |
 | Regenerate app icons | `scripts/make-icons.py` |
 
-Each folder under `music/` shows up as an album in the player. Filenames like
+Each folder under `music/` shows up as a station in the player. Filenames like
 `Title - Artist (128k).mp3` are shown as title and artist.
+
+Each folder under `build/video/` is a **scene**: a long video cut into ~2.5 min parts that
+the player shuffles and crossfades between, so the background never visibly repeats.
+Per-album colours and default scenes live in `web/config.json`.
+
+Data use: shuffled parts stream continuously (about 580 MB per hour of video at 720p).
+With Data Saver on (Android/Chrome) the player loops a single part instead, and the video
+pauses whenever the page isn't visible. You can also turn video off with **V**.
 
 ## Test locally (no Pi)
 
@@ -56,8 +64,8 @@ caddy run --adapter caddyfile --config /tmp/Caddyfile.local   # http://localhost
 - **iPhone/iPad:** iOS doesn't let web pages change audio volume, so tracks switch with a
   short gap instead of a crossfade. Playback continues with the screen locked.
 - **Android / desktop:** 4-second crossfades.
-- The background video pauses whenever the page isn't visible, to save battery and data,
-  and can be turned off in the player. It's off by default if your device asks for reduced motion.
+- The background video is off by default if your device asks for reduced motion.
+- Press **?** in the player for keyboard shortcuts.
 
 ## Roadmap
 
