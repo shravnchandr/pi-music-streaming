@@ -30,11 +30,12 @@ Mac                                         Pi (Raspberry Pi OS trixie, arm64)
 
 | Path | Role |
 |------|------|
-| `web/index.html` | Markup. Layers back to front: `.backdrop`, `.glow`, two `video.bgv`, `.scrim`, then `main` (HUD) |
-| `web/app.js` | The whole player, one ES module (~800 lines), split into `// --- section ---` blocks |
-| `web/styles.css` | Glass UI. CSS variables `--vibe` (album colour, registered with `@property`), `--poster`, `--cover` |
-| `web/config.json` | `defaultColor`, `zenAfterSeconds`, `albums.<name>.color`, `scenes.<slug>` (short labels) |
-| `web/sw.js` | Service worker. Caches the app shell only, network first. Never touches `/music/` or `/video/` |
+| `web/index.html` | Markup. Layers back to front: `.backdrop`, `.glow`, two `video.bgv`, `.scrim`, then `main`: the station button and clock/scene badge on top; the record, title, floating toolbar, play button and wave progress bar at the bottom |
+| `web/app.js` | The whole player, one ES module (~1100 lines), split into `// --- section ---` blocks |
+| `web/styles.css` | Material 3 Expressive look. Colour tokens (`--primary`, `--surface`, `--on-surface`, `--vibe`, …) are set from JS by `applyTonalScheme()`; `--poster` and `--cover` are set per scene/album. One layout breakpoint at 720px (phone portrait) |
+| `web/fonts/` | Roboto Flex (variable, latin + latin-ext woff2), self-hosted so the app never calls Google. Declared with `@font-face` at the top of styles.css |
+| `web/config.json` | `defaultColor`, `zenAfterSeconds`, `albums.<name>.color` (fallback seed when an album has no art), `scenes.<slug>` (short labels) |
+| `web/sw.js` | Service worker. Caches the app shell (including the fonts) only, network first. Never touches `/music/` or `/video/` |
 | `web/manifest.webmanifest`, `web/icons/` | PWA install. Icons come from `scripts/make-icons.py` (pure Python) |
 | `config/Caddyfile` | One origin. `file_server browse` returns JSON listings when sent `Accept: application/json` |
 | `install.sh` | One-time Pi setup as root: installs Caddy, creates `/srv/lofi/*`, installs the Caddyfile |
@@ -66,10 +67,20 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
 
 ### app.js sections
 
+- **theme:** colours come from the album cover. `extractCoverSeed()` draws the cover onto a
+  48×48 canvas, bins pixels by hue (weighted by saturation and mid-lightness) and returns a
+  `{h, s}` seed, cached per cover in `seedCache`. Albums without art fall back to
+  `hexToSeed(config color)`. `applyTonalScheme(seed)` derives every colour token for dark or
+  light mode and writes them on `:root`, plus `meta[name=theme-color]`. Theme modes are
+  `dark`, `light` and `auto` (stored as `lofi.theme`, cycled with T). `auto` is light while
+  the sun is up in NYC: `isNycDaytime()` computes solar elevation for 40.71° N, 74.01° W, and
+  `tickClock()` re-applies the scheme every 10 s so it flips at sunrise and sunset. Canvas
+  reads work because covers are same-origin; serving art from elsewhere would taint the
+  canvas and silently drop to the fallback colour.
 - **library:** `listDir`, `loadLibrary`, `loadScenes`, `parseName`.
 - **state:** current `station` (or `ALL`), a shuffled `queue`, `history` (up to 100 entries)
   and `current`. `store` wraps localStorage under the `lofi.` prefix (`station`, `scene`,
-  `volume`, `muted`, `video`) in try/catch.
+  `volume`, `muted`, `video`, `theme`) in try/catch.
 - **volume:** two audio decks. Each has a `level` (fade position), and the effective
   volume is `level × master`. `fade()` is an equal-power (sin/cos) ramp. `canFade` checks
   whether `volume` can be set. On iOS it can't, so there's one deck, no crossfade and no
@@ -79,11 +90,22 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   overlapping transitions. Call `advance()`, not `start(nextTrack())`, so a skip during a
   transition doesn't drop a track. The crossfade starts `CROSSFADE_S` (4 s) before the end.
   Errors retry with backoff (`onTrackError`).
+- **progress & wave:** the progress bar is an SVG wave (`drawWave()`) with a transparent
+  native `<input type=range id=seek>` on top for touch and keyboard. A damped spring
+  (`waveAmp`, `waveVel`) animates it in `waveLoop()` via requestAnimationFrame. The loop
+  must stay idle-safe: it only starts from `startWaveLoop()` (on play, track change or
+  seeking while playing), and stops itself once paused and settled, or when the tab is
+  hidden. Otherwise `renderProgress()` draws a flat wave on `timeupdate`. Don't add an
+  always-on rAF loop; a paused iPad left on a stand must use ~0 CPU. The tonearm angle
+  follows progress (`updateTonearm()`).
 - **now playing:** `showTrack()` sets the title, "Artist · Album" when shuffling
-  everything, `--vibe`, the cover (`showCover`) and Media Session metadata (cover first,
-  then the scene poster).
-- **stations:** the `<dialog id="picker">` sheet. It's a popover on desktop and a bottom
-  sheet at ≤600px. It lists stations, plus scenes when there's more than one.
+  everything, the cover and colours (`showCover()` → theme), the record's drop-in
+  animation, and Media Session metadata (cover first, then the scene poster). The record
+  spins with a CSS animation (`.vinyl-disc`, paused by `body.paused`), not JS.
+- **stations:** the station button opens the `<dialog id="picker">` sheet (a popover on
+  desktop, a bottom sheet at ≤720px). It lists stations, plus scenes when there's more
+  than one. `cycleStation()` (S key) and `cycleScene()` (toolbar image button) step through
+  them without the sheet. The scene badge under the clock shows the current part's scene.
 - **scenes (background video):** two `video.bgv` screens crossfade over `PART_FADE_S`
   (1.5 s). The rules here are easy to break:
   - Nothing loads while video is off or the tab is hidden (`videoActive()`). A scene change
@@ -96,10 +118,14 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   - `nextPart()` is a Fisher–Yates shuffle over the pool (one pinned scene or all of them)
     and avoids repeating the visible part.
   - Data Saver (`navigator.connection.saveData`) or a single-part pool means loop one part.
-- **zen:** after `zenAfterSeconds` of no input while playing, `body.zen` hides the HUD and
-  shows a clock with the track title. Any input wakes it. The keydown handler must not
-  call `wake()` before the Z key, or Z could never leave zen.
-- **toast / shortcuts / boot:** `boot()` loads config, library and scenes in parallel,
+- **soften hud (zen):** after `zenAfterSeconds` (7) of no input while playing,
+  `enterSoften()` adds `body.hud-soft`: all of `main` fades to 20% opacity, the scrim
+  lightens and the cursor hides. Any pointer, touch, wheel or key input calls `wake()`.
+  Controls still receive clicks while faded, so the first tap both wakes and acts. The
+  keydown handler must not call `wake()` before the Z key, or Z could never leave zen.
+- **toast / shortcuts / boot:** keys are Space, N/→, P/←, S, ↑↓, M, T, V, F, Z and ?
+  (the `?` overlay lists them; keep it, README and this list in sync). `boot()` applies the
+  default colours, then loads config, library and scenes in parallel,
   falls back to `ALL`/`AUTO` if a saved choice no longer exists, and retries every 5 s if
   the Pi is unreachable.
 
@@ -112,7 +138,12 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   --autoplay-policy=no-user-gesture-required`), evaluating state and taking screenshots.
   You can also point it at `http://<pi>.local/` after a deploy. To test part swaps, seek a
   `.bgv` close to its end.
-- After changing the app-shell file list in `sw.js`, bump `CACHE` (`lofi-shell-vN`).
+- After changing anything in the app shell (including the file list or fonts in `sw.js`),
+  bump `CACHE` (`lofi-shell-vN`) so installed copies pick it up.
+- Check idle cost when touching animation: with the player paused, Chrome's
+  `Performance.getMetrics` TaskDuration should grow by only a few ms per second, and
+  `#w-active` should see no attribute changes.
+- Keep every request on the Pi's origin: no CDNs, web fonts or analytics.
 - Changing `config/Caddyfile` only reaches the Pi through `./deploy.sh --setup` (sudo).
 - Pi software: Raspberry Pi OS trixie, Caddy 2.6.2 from Debian. Services that start at
   boot: caddy, avahi-daemon (`.local` name), NetworkManager, ssh.
