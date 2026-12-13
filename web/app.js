@@ -973,9 +973,21 @@ let lastPointer = "";
       if (key === lastPointer) return;
       lastPointer = key;
     }
+    // A tap on the faded HUD only wakes it. On touch screens the click arrives after the
+    // HUD is back, so swallow it rather than relying on pointer-events alone.
+    if ((type === "pointerdown" || type === "touchstart") && document.body.classList.contains("hud-soft")) {
+      swallowClickUntil = performance.now() + 700;
+    }
     wake();
   }, { passive: true });
 });
+let swallowClickUntil = 0;
+document.addEventListener("click", (e) => {
+  if (performance.now() > swallowClickUntil) return;
+  swallowClickUntil = 0;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
 
 function tickClock() {
   ui.clock.textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: false });

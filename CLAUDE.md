@@ -121,7 +121,10 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
 - **soften hud (zen):** after `zenAfterSeconds` (7) of no input while playing,
   `enterSoften()` adds `body.hud-soft`: all of `main` fades to 20% opacity, the scrim
   lightens and the cursor hides. Any pointer, touch, wheel or key input calls `wake()`.
-  Controls still receive clicks while faded, so the first tap both wakes and acts. The
+  A tap on the faded HUD only wakes it: `main` has `pointer-events: none` while faded
+  (mouse), and the pointerdown/touchstart that wakes it sets `swallowClickUntil` so a
+  capture-phase listener drops the click that follows (touch screens send that click after
+  the HUD is back). The controls respond from the next tap. Keys still act straight away. The
   keydown handler must not call `wake()` before the Z key, or Z could never leave zen.
 - **toast / shortcuts / boot:** keys are Space, N/→, P/←, S, ↑↓, M, T, V, F, Z and ?
   (the `?` overlay lists them; keep it, README and this list in sync). `boot()` applies the

@@ -147,7 +147,7 @@ main {
 }
 
 /* Soften HUD: fades the overlay 80% so the NYC window takes over, while staying one tap away. */
-body.hud-soft main { opacity: 0.2; }
+body.hud-soft main { opacity: 0.2; pointer-events: none; } /* first tap only wakes */
 body.hud-soft { cursor: none; }
 
 button {

@@ -1,5 +1,5 @@
 // Caches the app shell only. Music and video are never touched here.
-const CACHE = "lofi-shell-v5";
+const CACHE = "lofi-shell-v6";
 const SHELL = [
   "/", "/index.html", "/styles.css", "/app.js", "/manifest.webmanifest", "/config.json",
   "/fonts/roboto-flex-latin.woff2", "/fonts/roboto-flex-latin-ext.woff2",
