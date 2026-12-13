@@ -1,5 +1,5 @@
-// Lofi player: Material 3 Expressive UI with spinning vinyl, dynamic cover
-// colors, dual-deck audio crossfades, and multi-part NYC video scenes.
+// Lofi player: shuffles albums served by Caddy from /music/, crossfades where
+// the browser allows it, and shuffles parts of a scene from /video/ behind everything.
 
 const CROSSFADE_S = 4;
 const AUDIO_EXT = /\.(mp3|m4a|aac|ogg|opus|flac|wav)$/i;
@@ -9,12 +9,11 @@ const AUTO = "__auto__";
 
 const $ = (id) => document.getElementById(id);
 const ui = {
-  splitStation: $("split-station"), stationCycle: $("station-cycle"),
   station: $("station"), stationName: $("station-name"), picker: $("picker"),
   stationList: $("station-list"), sceneH: $("scene-h"), sceneList: $("scene-list"),
   sceneCycle: $("scene-cycle"), sceneBadge: $("scene-badge"),
   themeToggle: $("theme-toggle"),
-  vinylSpring: $("vinyl-spring"), vinylDisc: $("vinyl-disc"), tonearmPivot: $("tonearm-pivot"),
+  vinylSpring: $("vinyl-spring"), tonearmPivot: $("tonearm-pivot"),
   now: $("now"), cover: $("cover"), title: $("title"), artist: $("artist"),
   prev: $("prev"), play: $("play"), next: $("next"),
   seek: $("seek"), wActive: $("w-active"), wThumb: $("w-thumb"), wRest: $("w-rest"),
@@ -40,7 +39,7 @@ const store = {
 const canFade = (() => { const a = new Audio(); a.volume = 0.5; return a.volume === 0.5; })();
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-let config = { albums: {}, defaultColor: "#f4c98b", zenAfterSeconds: 12 };
+let config = { albums: {}, defaultColor: "#f4c98b", zenAfterSeconds: 7 };
 const colorFor = (album) => config.albums?.[album]?.color ?? config.defaultColor;
 
 // ------------------------------------------------------------------ theme ---
@@ -81,16 +80,22 @@ function hsl(h, s, l, a = 1) {
     : `hsl(${h.toFixed(0)}, ${s.toFixed(0)}%, ${l.toFixed(0)}%)`;
 }
 
-function isNycDaytime() {
-  try {
-    const hr = Number(new Intl.DateTimeFormat("en-US", {
-      timeZone: "America/New_York", hour: "numeric", hour12: false,
-    }).format(new Date()));
-    return hr >= 7 && hr < 18;
-  } catch {
-    const hr = new Date().getHours();
-    return hr >= 7 && hr < 18;
-  }
+/** True when the sun is above the horizon in NYC (40.7128° N, 74.0060° W). */
+function isNycDaytime(date = new Date()) {
+  const RAD = Math.PI / 180;
+  const lat = 40.7128 * RAD;
+  const lon = -74.0060 * RAD;
+  const n = date.getTime() / 86_400_000 - 10_957.5; // days since J2000.0
+  const L = (280.460 + 0.9856474 * n) % 360;
+  const g = (357.528 + 0.9856003 * n) * RAD;
+  const lam = (L + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * RAD;
+  const eps = (23.439 - 0.0000004 * n) * RAD;
+  const dec = Math.asin(Math.sin(eps) * Math.sin(lam));
+  const ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam));
+  const gmst = (280.46061837 + 360.98564736629 * n) * RAD;
+  const ha = gmst + lon - ra;
+  const sinElev = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha);
+  return sinElev > -0.0145; // -0.833° accounts for solar radius + atmospheric refraction
 }
 
 function applyTonalScheme(seed) {
@@ -116,9 +121,8 @@ function applyTonalScheme(seed) {
     "--on-surface-var": hsl(seedH, 16, 35),
     "--outline-subtle": "rgba(25, 18, 20, 0.14)",
     "--track-inactive": "rgba(255, 255, 255, 0.34)",
-    "--glow": hsl(seedH, Math.min(90, seedS + 10), 62, 0.4),
     "--scrim-top": "rgba(18, 14, 16, 0.25)",
-    "--scrim-bot": "rgba(16, 12, 14, 0.66)",
+    "--scrim-bot": "rgba(16, 12, 14, 0.64)",
     "--hero-fg": "#ffffff",
     "--hero-sub": hsl(seedH, Math.min(94, seedS + 14), 84),
     "--vibe": hsl(seedH, Math.min(86, seedS), 56),
@@ -139,9 +143,8 @@ function applyTonalScheme(seed) {
     "--on-surface-var": hsl(seedH, 16, 76),
     "--outline-subtle": "rgba(255, 255, 255, 0.12)",
     "--track-inactive": hsl(seedH, 60, 82, 0.25),
-    "--glow": hsl(seedH, Math.min(90, seedS + 10), 62, 0.42),
-    "--scrim-top": "rgba(14, 10, 12, 0.36)",
-    "--scrim-bot": "rgba(14, 10, 12, 0.78)",
+    "--scrim-top": "rgba(10, 8, 14, 0.34)",
+    "--scrim-bot": "rgba(10, 8, 14, 0.72)",
     "--hero-fg": hsl(seedH, 24, 96),
     "--hero-sub": hsl(seedH, Math.min(92, seedS + 14), 76),
     "--vibe": hsl(seedH, Math.min(92, seedS + 14), 72),
@@ -387,6 +390,8 @@ async function start(track, { crossfade = false, record = true } = {}) {
     try {
       await incoming.play();
     } catch (err) {
+      // Autoplay blocked: the track is loaded on the active deck, so show it and
+      // let the play button start it. On another deck, keep it for next time.
       if (err?.name === "NotAllowedError") {
         if (incoming === deck()) commit();
         else { stopDeck(incoming); queue.unshift(track); }
@@ -465,22 +470,30 @@ function setPlaying(on) {
   document.body.classList.toggle("paused", !on);
   ui.play.classList.toggle("playing", on);
   ui.play.setAttribute("aria-label", on ? "Pause" : "Play");
-  if (on) waveVel += 1.6;
+  updateTonearm();
+  if (on) {
+    waveVel += 1.6;
+    startWaveLoop();
+  }
   if ("mediaSession" in navigator) navigator.mediaSession.playbackState = on ? "playing" : "paused";
   wake();
 }
 
-// --------------------------------------------------- progress & motion ---
+// --------------------------------------------------- progress & wave ---
 
 let dragging = false;
 let seekPct = 0; // 0..1
-let vinylAngle = 0;
-let vinylSpeed = 0;
 let wavePhase = 0;
 let waveAmp = 0;
 let waveVel = 0;
+let rafId = null;
 
 const fmt = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "0:00");
+
+function updateTonearm() {
+  const armDeg = playing ? (20 + seekPct * 12) : 0;
+  ui.tonearmPivot.style.transform = `rotate(${armDeg.toFixed(1)}deg)`;
+}
 
 function drawWave(pct, amp, phase) {
   const W = 800;
@@ -505,15 +518,21 @@ function renderProgress() {
   ui.seek.value = String(Math.round(seekPct * 1000));
   ui.elapsed.textContent = fmt(d.currentTime);
   ui.duration.textContent = fmt(d.duration);
-  if (reducedMotion) drawWave(seekPct, 0, 0);
+  updateTonearm();
+  if (rafId === null) drawWave(seekPct, 0, 0);
 }
 
 ui.seek.addEventListener("input", () => {
   dragging = true;
   seekPct = Number(ui.seek.value) / 1000;
-  waveVel += 0.9;
   ui.elapsed.textContent = fmt(seekPct * (deck().duration || 0));
-  if (reducedMotion) drawWave(seekPct, 0, 0);
+  updateTonearm();
+  if (playing && !reducedMotion) {
+    waveVel += 0.9;
+    startWaveLoop();
+  } else {
+    drawWave(seekPct, 0, 0);
+  }
 });
 ui.seek.addEventListener("change", () => {
   const d = deck();
@@ -522,44 +541,42 @@ ui.seek.addEventListener("change", () => {
   renderProgress();
 });
 
-let rafId = null;
-function motionLoop() {
+function waveLoop() {
   rafId = null;
   if (document.hidden || reducedMotion) return;
 
-  // Real turntable platter inertia (coasts gently to a halt on pause)
-  const targetSpeed = playing ? 0.55 : 0;
-  vinylSpeed += (targetSpeed - vinylSpeed) * (playing ? 0.055 : 0.035);
-  if (Math.abs(vinylSpeed) > 0.002) {
-    vinylAngle = (vinylAngle + vinylSpeed) % 360;
-    ui.vinylDisc.style.transform = `rotate(${vinylAngle.toFixed(2)}deg)`;
-  }
-
-  // Minimal geometric tonearm tracks slowly inward while playing, lifts on pause
-  const armDeg = playing ? (20 + seekPct * 12) : 0;
-  ui.tonearmPivot.style.transform = `rotate(${armDeg.toFixed(1)}deg)`;
-
-  // Damped harmonic spring for the M3E wavy progress indicator
   const targetAmp = playing ? 3.5 : 0;
   waveVel = (waveVel + (targetAmp - waveAmp) * 0.11) * 0.78;
   waveAmp = Math.max(0, waveAmp + waveVel);
   if (playing) wavePhase += 0.09;
-  drawWave(seekPct, waveAmp, wavePhase);
 
-  rafId = requestAnimationFrame(motionLoop);
-}
-
-function startMotion() {
-  if (reducedMotion) {
+  // Stop scheduling frames once paused and the wave has flattened to rest.
+  if (!playing && waveAmp < 0.05 && Math.abs(waveVel) < 0.02) {
+    waveAmp = 0;
+    waveVel = 0;
     drawWave(seekPct, 0, 0);
     return;
   }
-  if (!document.hidden && rafId === null) rafId = requestAnimationFrame(motionLoop);
+
+  drawWave(seekPct, waveAmp, wavePhase);
+  rafId = requestAnimationFrame(waveLoop);
+}
+
+function startWaveLoop() {
+  if (reducedMotion || document.hidden) {
+    drawWave(seekPct, 0, 0);
+    return;
+  }
+  if (!playing && waveAmp === 0 && waveVel === 0) {
+    drawWave(seekPct, 0, 0);
+    return;
+  }
+  if (rafId === null) rafId = requestAnimationFrame(waveLoop);
 }
 
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
-  else startMotion();
+  else if (!document.hidden && (playing || waveAmp > 0 || Math.abs(waveVel) > 0.02)) startWaveLoop();
 });
 
 // --------------------------------------------------------------- now playing ---
@@ -582,17 +599,22 @@ function showTrack(track) {
   // Expressive spring drop-in for vinyl + text + excited wave splash
   ui.now.classList.remove("swap");
   ui.vinylSpring.classList.remove("drop-in");
-  void ui.now.offsetWidth;
+  void ui.now.offsetWidth; // restart the animation
   ui.now.classList.add("swap");
   ui.vinylSpring.classList.add("drop-in");
-  vinylSpeed = playing ? 2.4 : 0.6;
-  waveVel += 2.6;
 
   ui.seek.disabled = false;
   seekPct = 0;
   ui.seek.value = "0";
   ui.elapsed.textContent = "0:00";
   ui.duration.textContent = "0:00";
+  updateTonearm();
+  if (playing) {
+    waveVel += 2.6;
+    startWaveLoop();
+  } else {
+    drawWave(0, 0, 0);
+  }
 
   if ("mediaSession" in navigator) {
     const poster = currentPoster();
@@ -612,7 +634,7 @@ function showTrack(track) {
 
 const coverFor = (album) => albums.find((a) => a.name === album)?.cover ?? null;
 
-/** Vinyl art, video-off blurred backdrop, and live pixel color extraction. */
+/** The vinyl cover art, the blurred backdrop when video is off, and live color extraction. */
 function showCover(src, fallbackHex) {
   document.documentElement.style.setProperty("--cover", src ? `url("${src}")` : "none");
   document.body.classList.toggle("has-cover", Boolean(src));
@@ -624,7 +646,7 @@ function showCover(src, fallbackHex) {
   if (seedCache.has(src)) {
     applyTonalScheme(seedCache.get(src));
   } else {
-    // Immediate approximate tint from config while cover loads, then refine from real pixels.
+    // Immediate tint from config while cover loads, then refine from real pixels.
     applyTonalScheme(hexToSeed(fallbackHex));
   }
   const onLoad = () => {
@@ -644,7 +666,7 @@ function stationLabel(choice) { return choice === ALL ? "Shuffle everything" : c
 
 function renderStationPill() {
   ui.stationName.textContent = stationLabel(station);
-  const dot = ui.stationCycle.querySelector(".split-dot");
+  const dot = ui.station.querySelector(".split-dot");
   dot.classList.toggle("all", station === ALL);
 }
 
@@ -672,6 +694,7 @@ function renderPicker() {
     if (color) s.style.setProperty("--c", color);
     return s;
   };
+  // Album art when there is some, otherwise the album's colour dot.
   const art = (a) => {
     if (!a.cover) return dot(colorFor(a.name));
     const s = document.createElement("span");
@@ -717,33 +740,34 @@ function pickStation(choice) {
 function cycleStation() {
   if (!albums.length) return;
   const choices = [ALL, ...albums.map((a) => a.name)];
-  const next = choices[(choices.indexOf(station) + 1) % choices.length];
-  pickStation(next);
+  pickStation(choices[(choices.indexOf(station) + 1) % choices.length]);
 }
 
-ui.stationCycle.addEventListener("click", cycleStation);
 ui.station.addEventListener("click", () => {
   renderPicker();
   ui.picker.showModal();
-  ui.splitStation.classList.add("open");
+  ui.station.classList.add("open");
   ui.station.setAttribute("aria-expanded", "true");
   ui.picker.querySelector('[aria-current="true"]')?.focus();
   wake();
 });
 ui.picker.addEventListener("close", () => {
-  ui.splitStation.classList.remove("open");
+  ui.station.classList.remove("open");
   ui.station.setAttribute("aria-expanded", "false");
   wake();
 });
+// Clicking outside the sheet (on the dialog's backdrop) closes it.
 ui.picker.addEventListener("click", (e) => { if (e.target === ui.picker) ui.picker.close(); });
 
 // ------------------------------------------------------------------ scenes ---
 
 let videoOn = store.get("video", !reducedMotion);
 
+// Each part remembers its scene's poster (for the video-off backdrop and lock screen).
 const posterOf = new Map();
 const sceneLabelOf = new Map();
 
+/** The parts to shuffle: one pinned scene, or every part of every scene. */
 function currentPool() {
   const pinned = sceneChoice !== AUTO && scenes.find((s) => s.id === sceneChoice);
   const chosen = pinned ? [pinned] : scenes;
@@ -791,8 +815,9 @@ let shown = 0;
 let pool = null;
 let partQueue = [];
 let swapping = false;
-let pendingSrc = null;
-let needsSwap = false;
+let pendingSrc = null; // a swap asked for while another was still starting
+let needsSwap = false; // the scene changed while the video was off or hidden
+// Data Saver (Android/Chrome) means: don't stream new parts, just loop one.
 const saveData = navigator.connection?.saveData === true;
 const loopOnly = () => saveData || (pool?.parts.length ?? 0) < 2;
 const videoActive = () => videoOn && !document.hidden;
@@ -815,6 +840,7 @@ function load(screen, src) {
   screen.src = src;
 }
 
+/** Drop a screen's video so the browser stops buffering it and frees the memory. */
 function unload(screen) {
   if (!screen.dataset.src) return;
   delete screen.dataset.src;
@@ -838,6 +864,7 @@ async function swapTo(src) {
   shown = 1 - shown;
   swapping = false;
   setPoster();
+  // Once the crossfade is done, empty the old screen. The next part loads near the end.
   setTimeout(() => { if (outgoing !== screens[shown]) unload(outgoing); }, PART_FADE_S * 1000 + 200);
   if (pendingSrc) {
     const next = pendingSrc;
@@ -872,6 +899,7 @@ function applyScene() {
     pool = next;
     partQueue = [];
     if (!swapping) unload(screens[1 - shown]);
+    // Don't download anything while the video is off; start the new scene when it's shown.
     if (videoActive()) swapTo(nextPart());
     else needsSwap = true;
   }
@@ -884,7 +912,7 @@ function applyVideo() {
   ui.videoToggle.setAttribute("aria-pressed", String(videoOn));
   ui.videoToggle.setAttribute("aria-label", videoOn ? "Turn background video off" : "Turn background video on");
   if (!videoActive()) { screens.forEach((v) => v.pause()); return; }
-  if (swapping) return;
+  if (swapping) return; // swapTo() is already starting the incoming part
   if (needsSwap) {
     needsSwap = false;
     swapTo(nextPart());
@@ -906,6 +934,7 @@ function toggleVideo() {
 }
 
 ui.videoToggle.addEventListener("click", toggleVideo);
+// Don't spend battery or data on a video nobody can see.
 document.addEventListener("visibilitychange", applyVideo);
 
 // ------------------------------------------------------------ soften hud ---
@@ -914,6 +943,7 @@ let softenTimer;
 
 function enterSoften() {
   if (!playing || ui.picker.open) return;
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   document.body.classList.add("hud-soft");
 }
 
@@ -921,7 +951,7 @@ function wake() {
   clearTimeout(softenTimer);
   document.body.classList.remove("hud-soft");
   if (playing && !ui.picker.open) {
-    softenTimer = setTimeout(enterSoften, (config.zenAfterSeconds ?? 12) * 1000);
+    softenTimer = setTimeout(enterSoften, (config.zenAfterSeconds ?? 7) * 1000);
   }
 }
 
@@ -938,6 +968,7 @@ let lastPointer = "";
 ["pointermove", "pointerdown", "touchstart", "wheel"].forEach((type) => {
   document.addEventListener(type, (e) => {
     if (type === "pointermove") {
+      // ignore synthetic zero-distance moves some browsers fire after layout changes
       const key = `${e.screenX},${e.screenY}`;
       if (key === lastPointer) return;
       lastPointer = key;
@@ -968,7 +999,7 @@ function toast(content, ms = 1800) {
 function showShortcuts() {
   const frag = document.createDocumentFragment();
   const keys = [
-    ["Space", "play"], ["N", "next"], ["←", "prev"], ["↑↓", "volume"],
+    ["Space", "play"], ["N", "next"], ["←", "prev"], ["S", "station"], ["↑↓", "volume"],
     ["M", "mute"], ["T", "theme"], ["V", "video"], ["F", "fullscreen"], ["Z", "soften"],
   ];
   keys.forEach(([k, label], i) => {
@@ -1008,6 +1039,7 @@ document.addEventListener("keydown", (e) => {
     ArrowRight: () => !onRange && ui.next.click(),
     p: previous,
     ArrowLeft: () => !onRange && previous(),
+    s: cycleStation,
     ArrowUp: () => !onRange && canFade && setMaster(master + 0.05, { announce: true }),
     ArrowDown: () => !onRange && canFade && setMaster(master - 0.05, { announce: true }),
     m: () => canFade && toggleMute(),
@@ -1019,7 +1051,7 @@ document.addEventListener("keydown", (e) => {
   };
   const action = actions[key];
   if (!action) return;
-  if (key === " " && onButton) return;
+  if (key === " " && onButton) return; // let the focused button handle Space
   if (key.startsWith("Arrow") && onRange) return;
   e.preventDefault();
   action();
@@ -1038,7 +1070,7 @@ if ("mediaSession" in navigator) {
 async function boot() {
   if (canFade) { ui.volume.hidden = false; renderVolume(); }
   applyTonalScheme(hexToSeed(config.defaultColor));
-  startMotion();
+  drawWave(0, 0, 0);
   try {
     const [cfg, lib, sc] = await Promise.all([
       fetch("/config.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
@@ -1047,6 +1079,7 @@ async function boot() {
     ]);
     config = { ...config, ...cfg };
     albums = lib;
+    // Optional friendly names from config.json; otherwise the folder name, title-cased.
     scenes = sc.map((s) => ({ ...s, label: config.scenes?.[s.id] || s.label }))
       .sort((a, b) => a.label.localeCompare(b.label));
     if (station !== ALL && !albums.some((a) => a.name === station)) station = ALL;
@@ -1057,7 +1090,7 @@ async function boot() {
     if (station !== ALL) showCover(coverFor(station), colorFor(station));
     else applyTonalScheme(hexToSeed(config.defaultColor));
     if (!albums.length) { setStatus("No music found on the Pi."); return; }
-    ui.stationCycle.disabled = ui.station.disabled = ui.play.disabled = ui.next.disabled = ui.prev.disabled = false;
+    ui.station.disabled = ui.play.disabled = ui.next.disabled = ui.prev.disabled = false;
     setStatus("");
   } catch (err) {
     console.error(err);

@@ -10,9 +10,6 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@8..144,75..125,300..900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body class="paused">
@@ -25,15 +22,11 @@
 
   <main>
     <header class="top-row">
-      <div class="m3-split hud-chrome" id="split-station">
-        <button id="station-cycle" class="m3-split-lead" type="button" disabled title="Next station">
-          <span class="split-dot" aria-hidden="true"></span>
-          <span id="station-name">Loading…</span>
-        </button>
-        <button id="station" class="m3-split-trail" type="button" aria-label="Choose station or scene" aria-haspopup="dialog" aria-expanded="false" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
-        </button>
-      </div>
+      <button id="station" class="m3-station-btn" type="button" aria-haspopup="dialog" aria-expanded="false" disabled title="Choose station or scene (S to cycle)">
+        <span class="split-dot" aria-hidden="true"></span>
+        <span id="station-name" class="station-label">Loading…</span>
+        <svg class="station-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
+      </button>
 
       <div class="clock-corner" aria-label="Current time and scene">
         <time id="clock" class="clock-digits"></time>
@@ -73,7 +66,7 @@
           </section>
         </div>
 
-        <div class="m3-toolbar-cluster hud-chrome">
+        <div class="m3-toolbar-cluster">
           <div class="m3-floating-toolbar">
             <div class="m3-btn-group">
               <button id="prev" class="bg-item" type="button" aria-label="Previous track" title="Previous (P / ←)" disabled>
@@ -116,7 +109,7 @@
         </div>
       </div>
 
-      <div class="m3-wave-wrap hud-chrome">
+      <div class="m3-wave-wrap">
         <div class="m3-wave-hit">
           <svg id="wave-svg" class="m3-wave-svg" viewBox="0 0 800 26" preserveAspectRatio="none" aria-hidden="true">
             <line id="w-rest" x1="0" y1="13" x2="792" y2="13" stroke="var(--track-inactive)" stroke-width="4" stroke-linecap="round"/>
