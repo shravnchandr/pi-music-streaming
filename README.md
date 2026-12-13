@@ -5,7 +5,9 @@ home network, and a small web app plays them on any phone, tablet or laptop.
 
 - Shuffle everything or pick an album (a "station"), with crossfades between tracks
 - Walking-tour videos in the background, cut into ~12 minute parts and shuffled across scenes
-- Album art, lock-screen controls, keyboard shortcuts and a zen mode that hides the controls
+- A spinning record with the album art, and colours taken from each album cover
+- Dark, light or automatic theme (light between sunrise and sunset in New York)
+- Lock-screen controls, keyboard shortcuts, and a zen mode that fades the controls away
 - Installable to your home screen
 - The Pi starts serving on its own when it's plugged in
 
@@ -33,7 +35,7 @@ Open `http://<pi-hostname>.local/` and press play.
 | Music | `music/<Album>/Title - Artist.mp3` | `./deploy.sh --media` |
 | Album art | `album_art/<Album>.jpg`, named like the music folder | `./deploy.sh --media` |
 | Background videos | `backgrounds/` | `scripts/make-scenes.sh`, then `./deploy.sh --media` |
-| Album colours, short scene names | `web/config.json` | `./deploy.sh` |
+| Fallback album colours (for albums without art), short scene names, zen delay | `web/config.json` | `./deploy.sh` |
 | Changes to the web app | `web/` | `./deploy.sh` |
 
 Each folder in `music/` becomes a station. Each video becomes a scene. By default the
@@ -50,12 +52,19 @@ To redo a scene, delete `build/video/<scene>/` and run `scripts/make-scenes.sh` 
 | Space | Play / pause |
 | N or → | Next track |
 | P or ← | Previous track (restarts the track if more than 3 s in) |
+| S | Next station |
 | ↑ ↓ | Volume |
 | M | Mute |
+| T | Theme: dark, light, auto |
 | V | Video on / off |
 | F | Fullscreen |
 | Z | Zen mode |
 | ? | Show shortcuts |
+
+Tap the station name to choose a station or scene. The image button in the toolbar steps
+through the scenes. While music plays, the controls fade to a faint outline after 7 seconds
+without input (zen mode); move the mouse, tap or press a key to bring them back. The delay
+is `zenAfterSeconds` in `web/config.json`.
 
 - **iPhone/iPad:** iOS doesn't let web pages set the volume, so tracks change with a short
   gap instead of a crossfade, and there's no volume slider. Playback continues with the
@@ -63,7 +72,11 @@ To redo a scene, delete `build/video/<scene>/` and run `scripts/make-scenes.sh` 
 - **Android and desktop:** 4-second crossfades.
 - **Data:** video streams at about 580 MB per hour. With Data Saver on, the player loops a
   single part. Video pauses when the page isn't visible, and nothing downloads while it's
-  off. The video starts off if your device asks for reduced motion.
+  off.
+- **Reduced motion:** if your device asks for it, the video starts off and the record and
+  progress wave stay still.
+- **Offline:** the app itself (page, font, icons) is cached, so it opens without the Pi.
+  Music and video still need the Pi.
 
 ## Running it locally
 
