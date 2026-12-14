@@ -283,7 +283,7 @@ button svg { fill: currentColor; display: block; }
   line-height: 0.9;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
-  color: var(--primary);
+  color: var(--hero-sub);
   text-shadow: 0 4px 26px rgba(0, 0, 0, 0.48);
   transition: color 0.55s var(--effects);
 }
@@ -724,7 +724,7 @@ body.paused .m3-fab { width: 86px; border-radius: 999px; }
   min-width: 0;
   height: 14px;
   border-radius: 999px;
-  background: var(--primary);
+  background: var(--hero-sub);
   transition: background 0.5s var(--effects);
 }
 .prog-thumb {
@@ -732,7 +732,7 @@ body.paused .m3-fab { width: 86px; border-radius: 999px; }
   width: 5px;
   height: 20px;
   border-radius: 999px;
-  background: var(--primary);
+  background: var(--hero-sub);
   transition: transform 0.35s var(--spring-bouncy), background 0.5s var(--effects);
 }
 .prog-inactive {
