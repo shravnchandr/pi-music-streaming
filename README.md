@@ -57,6 +57,7 @@ To redo a scene, delete `build/video/<scene>/` and run `scripts/make-scenes.sh` 
 | Q | Liner note, Up Next & Recent queue |
 | ↑ ↓ | Volume |
 | M | Mute |
+| X | Vinyl needle-drop &amp; UI sounds on / off |
 | T | Theme: dark, light, auto |
 | V | Video on / off |
 | F | Fullscreen |
