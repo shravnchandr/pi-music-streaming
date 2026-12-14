@@ -22,11 +22,20 @@
 
   <main>
     <header class="top-row">
-      <button id="station" class="m3-station-btn" type="button" aria-haspopup="dialog" aria-expanded="false" disabled title="Choose station or scene (S to cycle)">
-        <span class="split-dot" aria-hidden="true"></span>
-        <span id="station-name" class="station-label">Loading…</span>
-        <svg class="station-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
-      </button>
+      <div class="top-left-cluster">
+        <button id="station" class="m3-station-btn" type="button" aria-haspopup="dialog" aria-expanded="false" disabled title="Choose station or scene (S to cycle)">
+          <span class="split-dot" aria-hidden="true"></span>
+          <span id="station-name" class="station-label">Loading…</span>
+          <svg class="station-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
+        </button>
+
+        <div id="xfade-pill" class="xfade-pill" aria-live="polite" aria-hidden="true">
+          <div class="xfade-shape-box">
+            <svg id="xfade-svg" viewBox="0 0 100 100" aria-hidden="true"><path id="xfade-path"/></svg>
+          </div>
+          <span id="xfade-label">Crossfading…</span>
+        </div>
+      </div>
 
       <div class="clock-corner" aria-label="Current time and scene">
         <time id="clock" class="clock-digits"></time>
@@ -39,17 +48,23 @@
     <section class="bottom-dock">
       <div class="now-toolbar-row">
         <div class="now-left">
-          <div id="vinyl-stage" class="vinyl-stage" aria-hidden="true">
-            <div class="vinyl-glow"></div>
-            <div id="vinyl-spring" class="vinyl-spring">
-              <div id="vinyl-disc" class="vinyl-disc">
-                <img id="cover" class="vinyl-art" alt="" width="600" height="600" hidden>
-                <div class="vinyl-fallback"></div>
-                <div class="vinyl-grooves"></div>
+          <div id="vinyl-stage" class="vinyl-stage" role="button" tabindex="0" aria-label="Track details and queue (swipe to skip, double-tap to favorite)" title="Swipe to skip · Double-tap to favorite · Tap for Up Next">
+            <div class="vinyl-glow" aria-hidden="true"></div>
+            <div id="vinyl-drag" class="vinyl-drag">
+              <div id="vinyl-spring" class="vinyl-spring">
+                <div id="vinyl-disc" class="vinyl-disc">
+                  <img id="cover" class="vinyl-art" alt="" width="600" height="600" hidden>
+                  <div class="vinyl-fallback"></div>
+                  <div class="vinyl-grooves"></div>
+                </div>
+                <div class="vinyl-sheen"></div>
+                <div class="vinyl-spindle"></div>
               </div>
-              <div class="vinyl-sheen"></div>
-              <div class="vinyl-spindle"></div>
             </div>
+            <div id="vinyl-fav-pip" class="vinyl-fav-pip" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+            </div>
+            <div id="fav-burst" class="fav-burst" aria-hidden="true"></div>
             <svg class="tonearm-svg" viewBox="0 0 54 82" aria-hidden="true">
               <g id="tonearm-pivot" class="tonearm-pivot">
                 <circle class="tonearm-hub" cx="42" cy="12" r="7"/>
@@ -59,7 +74,7 @@
             </svg>
           </div>
 
-          <section id="now" class="now" aria-live="polite">
+          <section id="now" class="now" aria-live="polite" title="Tap for Liner Note &amp; Up Next (Q)">
             <p id="title" class="title">Lofi</p>
             <p id="artist" class="artist">&nbsp;</p>
             <p id="status" class="status" role="status"></p>
@@ -135,6 +150,40 @@
       <ul id="station-list" class="list"></ul>
       <h2 id="scene-h" class="sheet-h" hidden>Scenes</h2>
       <ul id="scene-list" class="list" hidden></ul>
+    </div>
+  </dialog>
+
+  <dialog id="liner" class="liner-dialog" aria-labelledby="liner-title">
+    <div class="sheet liner-sheet">
+      <div class="liner-hero">
+        <div class="liner-vinyl" aria-hidden="true">
+          <div class="vinyl-disc">
+            <img id="liner-art" class="vinyl-art" alt="" width="600" height="600" hidden>
+            <div class="vinyl-fallback"></div>
+            <div class="vinyl-grooves"></div>
+          </div>
+          <div class="vinyl-sheen"></div>
+          <div class="vinyl-spindle"></div>
+        </div>
+        <div class="liner-meta">
+          <div class="liner-head-row">
+            <h2 id="liner-title" class="liner-title">Lofi</h2>
+            <button id="liner-fav" class="liner-fav-btn" type="button" aria-pressed="false" title="Favorite track (L)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+              <span id="liner-fav-label">Favorite</span>
+            </button>
+          </div>
+          <p id="liner-artist" class="liner-artist">&nbsp;</p>
+          <span id="liner-album" class="liner-album" hidden></span>
+        </div>
+      </div>
+
+      <div class="liner-tabs" role="tablist" aria-label="Track queue">
+        <button id="tab-upnext" class="active" type="button" role="tab" aria-selected="true" data-tab="upnext">Up Next</button>
+        <button id="tab-recent" type="button" role="tab" aria-selected="false" data-tab="recent">Recent</button>
+      </div>
+      <ul id="liner-list" class="list liner-list"></ul>
+      <p id="liner-empty" class="liner-empty" hidden></p>
     </div>
   </dialog>
 
