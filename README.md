@@ -71,8 +71,8 @@ after 7 seconds without input (zen mode); move the mouse, tap or press a key to 
 back. The delay is `zenAfterSeconds` in `web/config.json`.
 
 - **iPhone/iPad:** iOS doesn't let web pages set the volume, so tracks change with a short
-  gap instead of a crossfade, and there's no volume slider. Playback continues with the
-  screen locked.
+  gap instead of a crossfade, and there's no volume slider (mute still works). Playback
+  continues with the screen locked.
 - **Android and desktop:** 4-second crossfades.
 - **Data:** video streams at about 580 MB per hour. With Data Saver on, the player loops a
   single part. Video pauses when the page isn't visible, and nothing downloads while it's

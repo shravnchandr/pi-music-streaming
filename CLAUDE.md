@@ -84,9 +84,11 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   `muted`, `video`, `theme`, `favorites`) in try/catch. `ensureQueue(min)` tops up `queue`
   for Up Next display without disturbing already-queued tracks.
 - **volume:** two audio decks. Each has a `level` (fade position), and the effective
-  volume is `level × master`. `fade()` is an equal-power (sin/cos) ramp. `canFade` checks
-  whether `volume` can be set. On iOS it can't, so there's one deck, no crossfade and no
-  slider.
+  volume is `level × master`. `fade()` is an equal-power (sin/cos) ramp. `canFade` is false
+  on iOS/iPadOS, detected by user agent (iPadOS reports as a Mac with touch points): iOS
+  ignores `volume` but newer versions read the set value back, so probing alone is fooled.
+  There it's one deck, no crossfade and no slider. Mute uses the `muted` property, which
+  iOS honours, so the mute button and M work everywhere.
 - **crossfade morph:** `showActivity(label, autoHideMs)` drives `#xfade-pill` with an M3E
   shape-morphing SVG while a track crossfade (`CROSSFADE_S`) or slow load (>350 ms) is in
   flight. `hideActivity()` clears both timers so nothing runs at idle or when paused.

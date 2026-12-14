@@ -664,14 +664,14 @@ body[data-theme-mode="auto"] #theme-toggle .icon-auto { display: block; }
 #video-toggle[aria-pressed="false"] .slash { opacity: 1; }
 #video-toggle[aria-pressed="false"] { background: transparent; color: var(--on-surface-var); }
 
-/* Desktop volume inside toolbar (hidden on iOS where canFade is false) */
+/* Volume inside the toolbar: mute everywhere, the slider only where canFade */
 .tb-volume {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding-right: 6px;
 }
-.tb-volume[hidden] { display: none; }
+.tb-volume[hidden], .vol-range[hidden] { display: none; }
 .icon-muted, [aria-pressed="true"] > .icon-vol { display: none; }
 [aria-pressed="true"] > .icon-muted { display: block; }
 

@@ -43,8 +43,12 @@ const store = {
   },
 };
 
-// iOS ignores HTMLMediaElement.volume: no crossfades and no volume slider there.
-const canFade = (() => { const a = new Audio(); a.volume = 0.5; return a.volume === 0.5; })();
+// iOS ignores HTMLMediaElement.volume (recent versions even read the new value back while
+// playing at full volume), so detect it by name: no crossfades and no volume slider there.
+// `muted` does work on iOS, so mute is available everywhere.
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); // iPadOS reports as a Mac
+const canFade = !isIOS && (() => { const a = new Audio(); a.volume = 0.5; return a.volume === 0.5; })();
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 let config = { albums: {}, defaultColor: "#f4c98b", zenAfterSeconds: 7 };
@@ -340,7 +344,8 @@ const deck = () => decks[active];
 const fadeTimers = new Map();
 
 function applyVolume(d) {
-  if (canFade) d.volume = Math.max(0, Math.min(1, d.level * (muted ? 0 : master)));
+  d.muted = muted;
+  if (canFade) d.volume = Math.max(0, Math.min(1, d.level * master));
 }
 
 function setMaster(v, { announce = false } = {}) {
@@ -358,14 +363,14 @@ function toggleMute() {
   store.set("muted", muted);
   decks.forEach(applyVolume);
   renderVolume();
-  toast(muted ? "Muted" : `Volume ${Math.round(master * 100)}%`);
+  toast(muted ? "Muted" : canFade ? `Volume ${Math.round(master * 100)}%` : "Unmuted");
 }
 
 function renderVolume() {
   const shown = muted ? 0 : master;
   ui.vol.value = String(Math.round(shown * 100));
   ui.vol.style.setProperty("--p", `${shown * 100}%`);
-  ui.mute.setAttribute("aria-pressed", String(muted || master === 0));
+  ui.mute.setAttribute("aria-pressed", String(muted || (canFade && master === 0)));
   ui.mute.setAttribute("aria-label", muted ? "Unmute" : "Mute");
 }
 
@@ -1383,7 +1388,7 @@ document.addEventListener("keydown", (e) => {
     q: openLiner,
     ArrowUp: () => !onRange && canFade && setMaster(master + 0.05, { announce: true }),
     ArrowDown: () => !onRange && canFade && setMaster(master - 0.05, { announce: true }),
-    m: () => canFade && toggleMute(),
+    m: toggleMute,
     t: cycleTheme,
     v: toggleVideo,
     f: toggleFullscreen,
@@ -1409,7 +1414,9 @@ if ("mediaSession" in navigator) {
 // -------------------------------------------------------------------- boot ---
 
 async function boot() {
-  if (canFade) { ui.volume.hidden = false; renderVolume(); }
+  ui.volume.hidden = false;
+  ui.vol.hidden = !canFade;
+  renderVolume();
   applyTonalScheme(hexToSeed(config.defaultColor));
   drawWave(0, 0, 0);
   try {
