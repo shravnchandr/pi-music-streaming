@@ -440,6 +440,7 @@ body.paused .vinyl-disc { animation-play-state: paused; }
 @keyframes vinyl-spin { to { transform: rotate(360deg); } }
 
 .vinyl-art {
+  -webkit-user-drag: none; /* a drag of the cover would cancel the swipe gesture */
   width: 100%;
   height: 100%;
   object-fit: cover;
