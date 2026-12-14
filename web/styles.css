@@ -837,7 +837,7 @@ dialog::backdrop { background: transparent; }
 dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
 @keyframes pop-down { from { opacity: 0; transform: translateY(-14px) scale(0.9); } }
 
-.sheet { padding: 0.65rem; }
+.sheet { padding: 0.65rem 0.65rem 0; }
 .sheet-h {
   margin: 0.55rem 0.8rem 0.35rem;
   font-size: 0.72rem;
@@ -902,9 +902,12 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
 }
 
 .sheet-pref {
+  position: sticky;
+  bottom: 0;
   margin-top: 0.5rem;
-  padding-top: 0.45rem;
+  padding: 0.45rem 0 0.65rem;
   border-top: 1px solid var(--outline-subtle);
+  background: var(--surface);
 }
 .pref-row {
   width: 100%;

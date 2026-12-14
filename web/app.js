@@ -410,7 +410,7 @@ let audioCtx = null;
 let analyser = null;
 let freqData = null;
 let decksWired = false;
-let sfxOn = store.get("sfx", true);
+let sfxOn = store.get("sfx", false);
 
 function ensureAudioCtx() {
   if (audioCtx) {
@@ -464,10 +464,10 @@ function sampleBass() {
 
 /** Warm vinyl needle-drop: soft stylus thump + brief band-limited LP crackle. */
 function playNeedleDrop() {
-  if (!sfxOn || muted) return;
+  const vol = canFade ? master : 1;
+  if (!sfxOn || muted || vol <= 0) return;
   const ctx = ensureAudioCtx();
   if (!ctx) return;
-  const vol = canFade ? Math.max(0.15, master) : 1;
   const now = ctx.currentTime;
   const osc = ctx.createOscillator();
   const g = ctx.createGain();
@@ -501,10 +501,10 @@ function playNeedleDrop() {
 
 /** Soft two-note warm chime when favoriting or unfavoriting a track. */
 function playFavChime(added) {
-  if (!sfxOn || muted) return;
+  const vol = canFade ? master : 1;
+  if (!sfxOn || muted || vol <= 0) return;
   const ctx = ensureAudioCtx();
   if (!ctx) return;
-  const vol = canFade ? Math.max(0.15, master) : 1;
   const now = ctx.currentTime;
   const notes = added ? [587.33, 880] : [440, 329.63];
   notes.forEach((f, idx) => {
@@ -578,7 +578,7 @@ function hideActivity() {
 let errorStreak = 0;
 let busy = false;
 
-async function start(track, { crossfade = false, record = true } = {}) {
+async function start(track, { crossfade = false, record = true, auto = false } = {}) {
   if (busy || !track) {
     if (!track) setStatus("No music found on the Pi.");
     return;
@@ -598,7 +598,7 @@ async function start(track, { crossfade = false, record = true } = {}) {
         if (history.length > 100) history.shift();
       }
       current = track;
-      showTrack(track);
+      showTrack(track, { auto });
     };
 
     incoming.src = track.src;
@@ -665,11 +665,11 @@ decks.forEach((d) => {
     if (d !== deck()) return;
     renderProgress();
     if (decks.length === 2 && playing && d.duration > CROSSFADE_S * 3 && d.duration - d.currentTime <= CROSSFADE_S) {
-      advance({ crossfade: true });
+      advance({ crossfade: true, auto: true });
     }
   });
   d.addEventListener("durationchange", () => { if (d === deck()) renderProgress(); });
-  d.addEventListener("ended", () => { if (d === deck() && playing) advance(); });
+  d.addEventListener("ended", () => { if (d === deck() && playing) advance({ auto: true }); });
   d.addEventListener("error", () => { if (d === deck() && playing && d.getAttribute("src")) onTrackError(); });
 });
 
@@ -835,7 +835,7 @@ document.addEventListener("visibilitychange", () => {
 
 function setStatus(text) { ui.status.textContent = text; }
 
-function showTrack(track) {
+function showTrack(track, { auto = false } = {}) {
   const showAlbum = station === ALL || station === FAVS;
   ui.title.textContent = track.title;
   ui.artist.replaceChildren(document.createTextNode(track.artist || track.album));
@@ -865,7 +865,7 @@ function showTrack(track) {
   updateTonearm();
   if (playing) {
     waveVel += 2.6;
-    playNeedleDrop();
+    if (!auto) playNeedleDrop();
     startWaveLoop();
   } else {
     drawWave(0, 0, 0);

@@ -95,9 +95,10 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   into the wavy scrubber amplitude and `#vinyl-glow` halo. On iOS/iPadOS we intentionally
   skip `createMediaElementSource()` so Safari doesn't kill lock-screen/background audio when
   suspending the `AudioContext`, using a subtle rhythmic fallback envelope instead. Optional
-  synthesized `playNeedleDrop()` and `playFavChime()` SFX (`lofi.sfx`, toggled via `X` or
-  the `#sfx-toggle` switch in `#picker`, silent when muted) run on all platforms without
-  touching `<audio>`.
+  synthesized `playNeedleDrop()` and `playFavChime()` SFX (`lofi.sfx`, off by default,
+  toggled via `X` or the sticky `#sfx-toggle` switch at the bottom of `#picker`) follow
+  `master` volume all the way to `0`, stay silent when muted, only fire on manual
+  play/skip/favorite (never on automatic end-of-track crossfades), and never touch `<audio>`.
 - **crossfade morph:** `showActivity(label, autoHideMs)` drives `#xfade-pill` with an M3E
   shape-morphing SVG while a track crossfade (`CROSSFADE_S`) or slow load (>350 ms) is in
   flight. `hideActivity()` clears both timers so nothing runs at idle or when paused.
