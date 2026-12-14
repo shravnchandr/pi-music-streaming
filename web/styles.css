@@ -356,9 +356,14 @@ button svg { fill: currentColor; display: block; }
   opacity: 0.36;
   filter: blur(15px);
   pointer-events: none;
+  will-change: transform, opacity;
+  transition: background 0.6s var(--effects);
+}
+body.paused .vinyl-glow {
+  opacity: 0.12;
+  transform: scale(0.84);
   transition: background 0.6s var(--effects), opacity 0.6s var(--effects), transform 0.7s var(--spring-bouncy);
 }
-body.paused .vinyl-glow { opacity: 0.12; transform: scale(0.84); }
 
 .vinyl-spring {
   position: relative;
@@ -832,7 +837,7 @@ dialog::backdrop { background: transparent; }
 dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
 @keyframes pop-down { from { opacity: 0; transform: translateY(-14px) scale(0.9); } }
 
-.sheet { padding: 0.65rem; }
+.sheet { padding: 0.65rem 0.65rem 0; }
 .sheet-h {
   margin: 0.55rem 0.8rem 0.35rem;
   font-size: 0.72rem;
@@ -894,6 +899,53 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   height: 1.65rem;
   border-radius: 8px;
   background: #222 center / cover no-repeat;
+}
+
+.sheet-pref {
+  position: sticky;
+  bottom: 0;
+  margin-top: 0.5rem;
+  padding: 0.45rem 0 0.65rem;
+  border-top: 1px solid var(--outline-subtle);
+  background: var(--surface);
+}
+.pref-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 16px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--on-surface-var);
+  transition: background 0.35s var(--effects), color 0.35s var(--effects);
+}
+.pref-row:hover { background: var(--surface-high); color: var(--on-surface); }
+.m3-switch {
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--surface-high);
+  padding: 3px;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  transition: background 0.35s var(--effects);
+}
+.m3-switch span {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--on-surface-var);
+  transition: transform 0.52s var(--spring-bouncy), width 0.3s var(--spring-bouncy), background 0.3s var(--effects);
+}
+.pref-row:active .m3-switch span { width: 24px; }
+.pref-row[aria-checked="true"] .m3-switch { background: var(--primary); }
+.pref-row[aria-checked="true"] .m3-switch span {
+  transform: translateX(18px);
+  background: var(--on-primary);
 }
 
 /* ------------------------------------------- liner note / up next dialog --- */

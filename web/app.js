@@ -12,10 +12,11 @@ const $ = (id) => document.getElementById(id);
 const ui = {
   station: $("station"), stationName: $("station-name"), picker: $("picker"),
   stationList: $("station-list"), sceneH: $("scene-h"), sceneList: $("scene-list"),
+  sfxToggle: $("sfx-toggle"),
   sceneCycle: $("scene-cycle"), sceneBadge: $("scene-badge"),
   xfadePill: $("xfade-pill"), xfadeSvg: $("xfade-svg"), xfadePath: $("xfade-path"), xfadeLabel: $("xfade-label"),
   themeToggle: $("theme-toggle"),
-  vinylStage: $("vinyl-stage"), vinylDrag: $("vinyl-drag"), vinylSpring: $("vinyl-spring"),
+  vinylStage: $("vinyl-stage"), vinylGlow: $("vinyl-glow"), vinylDrag: $("vinyl-drag"), vinylSpring: $("vinyl-spring"),
   vinylFavPip: $("vinyl-fav-pip"), favBurst: $("fav-burst"), tonearmPivot: $("tonearm-pivot"),
   now: $("now"), cover: $("cover"), title: $("title"), artist: $("artist"),
   prev: $("prev"), play: $("play"), next: $("next"),
@@ -399,6 +400,141 @@ function stopDeck(d) {
   d.load();
 }
 
+// -------------------------------------------------- audio fx & analyser ---
+
+// On iOS/iPadOS, routing <audio> through createMediaElementSource() breaks background
+// and lock-screen playback when Safari suspends the AudioContext. Only attach the
+// AnalyserNode on non-iOS browsers; iOS uses a subtle rhythmic fallback envelope instead.
+// Synthesized vinyl SFX still run on all platforms because they never touch <audio>.
+let audioCtx = null;
+let analyser = null;
+let freqData = null;
+let decksWired = false;
+let sfxOn = store.get("sfx", false);
+
+function ensureAudioCtx() {
+  if (audioCtx) {
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  try {
+    audioCtx = new AC();
+  } catch {
+    return null;
+  }
+  return audioCtx;
+}
+
+function ensureAnalyser() {
+  if (isIOS || reducedMotion) return;
+  const ctx = ensureAudioCtx();
+  if (!ctx || decksWired) return;
+  try {
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 128;
+    analyser.smoothingTimeConstant = 0.78;
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+    analyser.connect(ctx.destination);
+    decks.forEach((d) => {
+      ctx.createMediaElementSource(d).connect(analyser);
+    });
+    decksWired = true;
+  } catch {
+    analyser = null;
+    freqData = null;
+  }
+}
+
+/** Sample low-end bass energy (0..1) from the live AnalyserNode, or a gentle fallback on iOS/mute. */
+function sampleBass() {
+  if (!playing) return 0;
+  if (analyser && freqData && !muted && master > 0.02) {
+    analyser.getByteFrequencyData(freqData);
+    // Bins 0..3 cover ~0..680 Hz at 44.1/48 kHz (kick + bassline).
+    const avg = (freqData[0] + freqData[1] + freqData[2] + freqData[3]) / (4 * 255);
+    if (avg > 0.005) return Math.min(1, avg * 1.15);
+  }
+  if (muted) return 0.14;
+  // Subtle ~88 BPM lofi pulse fallback on iOS or quiet track intros.
+  const beat = Math.pow(Math.max(0, Math.sin(wavePhase * 0.46)), 6);
+  return 0.16 + beat * 0.36;
+}
+
+/** Warm vinyl needle-drop: soft stylus thump + brief band-limited LP crackle. */
+function playNeedleDrop() {
+  const vol = canFade ? master : 1;
+  if (!sfxOn || muted || vol <= 0) return;
+  const ctx = ensureAudioCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(108, now);
+  osc.frequency.exponentialRampToValueAtTime(38, now + 0.09);
+  g.gain.setValueAtTime(0.14 * vol, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+  osc.connect(g).connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.12);
+
+  const len = Math.floor(ctx.sampleRate * 0.25);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    const pop = Math.random() < 0.005 ? (Math.random() * 2 - 1) * 0.75 : 0;
+    ch[i] = ((Math.random() * 2 - 1) * 0.024 + pop) * (1 - i / len);
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const bp = ctx.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.frequency.value = 1850;
+  bp.Q.value = 0.9;
+  const cg = ctx.createGain();
+  cg.gain.value = 0.18 * vol;
+  src.connect(bp).connect(cg).connect(ctx.destination);
+  src.start(now);
+}
+
+/** Soft two-note warm chime when favoriting or unfavoriting a track. */
+function playFavChime(added) {
+  const vol = canFade ? master : 1;
+  if (!sfxOn || muted || vol <= 0) return;
+  const ctx = ensureAudioCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const notes = added ? [587.33, 880] : [440, 329.63];
+  notes.forEach((f, idx) => {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = "triangle";
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, now + idx * 0.06);
+    g.gain.linearRampToValueAtTime(0.085 * vol, now + idx * 0.06 + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.22);
+    o.connect(g).connect(ctx.destination);
+    o.start(now + idx * 0.06);
+    o.stop(now + idx * 0.06 + 0.24);
+  });
+}
+
+function renderSfxToggle() {
+  ui.sfxToggle.setAttribute("aria-checked", String(sfxOn));
+}
+
+function toggleSfx() {
+  sfxOn = !sfxOn;
+  store.set("sfx", sfxOn);
+  renderSfxToggle();
+  if (sfxOn) playNeedleDrop();
+  toast(sfxOn ? "Vinyl sound on" : "Vinyl sound off");
+}
+
+ui.sfxToggle.addEventListener("click", toggleSfx);
+
 // ------------------------------------------------------- crossfade morph ---
 
 const MORPH_SHAPES = [
@@ -442,7 +578,7 @@ function hideActivity() {
 let errorStreak = 0;
 let busy = false;
 
-async function start(track, { crossfade = false, record = true } = {}) {
+async function start(track, { crossfade = false, record = true, auto = false } = {}) {
   if (busy || !track) {
     if (!track) setStatus("No music found on the Pi.");
     return;
@@ -462,12 +598,13 @@ async function start(track, { crossfade = false, record = true } = {}) {
         if (history.length > 100) history.shift();
       }
       current = track;
-      showTrack(track);
+      showTrack(track, { auto });
     };
 
     incoming.src = track.src;
     incoming.level = useFade ? 0 : 1;
     applyVolume(incoming);
+    ensureAnalyser();
     loadTimer = setTimeout(() => { showedLoading = true; showActivity("Loading…"); }, 350);
     try {
       await incoming.play();
@@ -528,17 +665,20 @@ decks.forEach((d) => {
     if (d !== deck()) return;
     renderProgress();
     if (decks.length === 2 && playing && d.duration > CROSSFADE_S * 3 && d.duration - d.currentTime <= CROSSFADE_S) {
-      advance({ crossfade: true });
+      advance({ crossfade: true, auto: true });
     }
   });
   d.addEventListener("durationchange", () => { if (d === deck()) renderProgress(); });
-  d.addEventListener("ended", () => { if (d === deck() && playing) advance(); });
+  d.addEventListener("ended", () => { if (d === deck() && playing) advance({ auto: true }); });
   d.addEventListener("error", () => { if (d === deck() && playing && d.getAttribute("src")) onTrackError(); });
 });
 
 async function play() {
+  const wasPaused = !playing;
   setPlaying(true);
+  ensureAnalyser();
   if (!current) return advance();
+  if (wasPaused) playNeedleDrop();
   const d = deck();
   decks.forEach((x) => { if (x !== d) stopDeck(x); });
   clearInterval(fadeTimers.get(d));
@@ -576,6 +716,7 @@ let seekPct = 0; // 0..1
 let wavePhase = 0;
 let waveAmp = 0;
 let waveVel = 0;
+let bassSmooth = 0;
 let rafId = null;
 
 const fmt = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "0:00");
@@ -633,21 +774,38 @@ ui.seek.addEventListener("change", () => {
   renderProgress();
 });
 
+function resetVinylGlow() {
+  bassSmooth = 0;
+  ui.vinylGlow.style.transform = "";
+  ui.vinylGlow.style.opacity = "";
+}
+
 function waveLoop() {
   rafId = null;
   if (document.hidden || reducedMotion) return;
 
-  const targetAmp = playing ? 3.5 : 0;
+  const rawBass = sampleBass();
+  bassSmooth += (rawBass - bassSmooth) * 0.18;
+
+  // Music-reactive wavy scrubber amplitude & subtle phase energy
+  const targetAmp = playing ? (2.2 + bassSmooth * 4.2) : 0;
   waveVel = (waveVel + (targetAmp - waveAmp) * 0.11) * 0.78;
   waveAmp = Math.max(0, waveAmp + waveVel);
-  if (playing) wavePhase += 0.09;
+  if (playing) wavePhase += 0.08 + bassSmooth * 0.045;
 
   // Stop scheduling frames once paused and the wave has flattened to rest.
   if (!playing && waveAmp < 0.05 && Math.abs(waveVel) < 0.02) {
     waveAmp = 0;
     waveVel = 0;
+    resetVinylGlow();
     drawWave(seekPct, 0, 0);
     return;
+  }
+
+  // Bass-breathing vinyl halo while playing
+  if (playing) {
+    ui.vinylGlow.style.transform = `scale(${(0.90 + bassSmooth * 0.38).toFixed(3)})`;
+    ui.vinylGlow.style.opacity = (0.24 + bassSmooth * 0.44).toFixed(3);
   }
 
   drawWave(seekPct, waveAmp, wavePhase);
@@ -656,10 +814,12 @@ function waveLoop() {
 
 function startWaveLoop() {
   if (reducedMotion || document.hidden) {
+    resetVinylGlow();
     drawWave(seekPct, 0, 0);
     return;
   }
   if (!playing && waveAmp === 0 && waveVel === 0) {
+    resetVinylGlow();
     drawWave(seekPct, 0, 0);
     return;
   }
@@ -667,7 +827,7 @@ function startWaveLoop() {
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+  if (document.hidden && rafId !== null) { cancelAnimationFrame(rafId); rafId = null; resetVinylGlow(); }
   else if (!document.hidden && (playing || waveAmp > 0 || Math.abs(waveVel) > 0.02)) startWaveLoop();
 });
 
@@ -675,7 +835,7 @@ document.addEventListener("visibilitychange", () => {
 
 function setStatus(text) { ui.status.textContent = text; }
 
-function showTrack(track) {
+function showTrack(track, { auto = false } = {}) {
   const showAlbum = station === ALL || station === FAVS;
   ui.title.textContent = track.title;
   ui.artist.replaceChildren(document.createTextNode(track.artist || track.album));
@@ -705,6 +865,7 @@ function showTrack(track) {
   updateTonearm();
   if (playing) {
     waveVel += 2.6;
+    if (!auto) playNeedleDrop();
     startWaveLoop();
   } else {
     drawWave(0, 0, 0);
@@ -782,6 +943,7 @@ function toggleFavorite(track = current) {
   void ui.vinylSpring.offsetWidth;
   ui.vinylSpring.classList.add("fav-pop");
   if (adding) burstFavoriteShapes();
+  playFavChime(adding);
 
   if (station === FAVS) {
     queue = queue.filter((t) => favorites.has(t.src));
@@ -1344,7 +1506,7 @@ function showShortcuts() {
   const frag = document.createDocumentFragment();
   const keys = [
     ["Space", "play"], ["N", "next"], ["←", "prev"], ["S", "station"], ["L", "favorite"], ["Q", "queue"],
-    ["↑↓", "volume"], ["M", "mute"], ["T", "theme"], ["V", "video"], ["F", "fullscreen"], ["Z", "soften"],
+    ["↑↓", "volume"], ["M", "mute"], ["X", "vinyl sfx"], ["T", "theme"], ["V", "video"], ["F", "fullscreen"], ["Z", "soften"],
   ];
   keys.forEach(([k, label], i) => {
     const kbd = document.createElement("kbd");
@@ -1389,6 +1551,7 @@ document.addEventListener("keydown", (e) => {
     ArrowUp: () => !onRange && canFade && setMaster(master + 0.05, { announce: true }),
     ArrowDown: () => !onRange && canFade && setMaster(master - 0.05, { announce: true }),
     m: toggleMute,
+    x: toggleSfx,
     t: cycleTheme,
     v: toggleVideo,
     f: toggleFullscreen,
@@ -1417,6 +1580,7 @@ async function boot() {
   ui.volume.hidden = false;
   ui.vol.hidden = !canFade;
   renderVolume();
+  renderSfxToggle();
   applyTonalScheme(hexToSeed(config.defaultColor));
   drawWave(0, 0, 0);
   try {

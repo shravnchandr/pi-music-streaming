@@ -57,16 +57,18 @@ To redo a scene, delete `build/video/<scene>/` and run `scripts/make-scenes.sh` 
 | Q | Liner note, Up Next & Recent queue |
 | ↑ ↓ | Volume |
 | M | Mute |
+| X | Vinyl needle-drop &amp; UI sounds on / off |
 | T | Theme: dark, light, auto |
 | V | Video on / off |
 | F | Fullscreen |
 | Z | Zen mode |
 | ? | Show shortcuts |
 
-Tap the station name to choose a station or scene. Swipe the record left or right to skip
-tracks, double-tap it to save a favorite (which unlocks a **Favorites** station), or tap the
-record or track title to see Up Next and recently played tracks. The image button in the
-toolbar steps through the scenes. While music plays, the controls fade to a faint outline
+Tap the station name to choose a station or scene, or toggle optional vinyl needle-drop
+and favorite sound effects (off by default, or press **X**). Swipe the record left or right
+to skip tracks, double-tap it to save a favorite (which unlocks a **Favorites** station), or
+tap the record or track title to see Up Next and recently played tracks. The image button in
+the toolbar steps through the scenes. While music plays, the controls fade to a faint outline
 after 7 seconds without input (zen mode); move the mouse, tap or press a key to bring them
 back. The delay is `zenAfterSeconds` in `web/config.json`.
 

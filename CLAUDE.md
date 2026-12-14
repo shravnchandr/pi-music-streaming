@@ -81,7 +81,7 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
 - **state:** current `station` (`ALL`, `FAVS`, or album name), a shuffled `queue`,
   `history` (up to 100 entries), `favorites` (Set of track `src` paths) and `current`.
   `store` wraps localStorage under the `lofi.` prefix (`station`, `scene`, `volume`,
-  `muted`, `video`, `theme`, `favorites`) in try/catch. `ensureQueue(min)` tops up `queue`
+  `muted`, `video`, `theme`, `favorites`, `sfx`) in try/catch. `ensureQueue(min)` tops up `queue`
   for Up Next display without disturbing already-queued tracks.
 - **volume:** two audio decks. Each has a `level` (fade position), and the effective
   volume is `level × master`. `fade()` is an equal-power (sin/cos) ramp. `canFade` is false
@@ -89,6 +89,16 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   ignores `volume` but newer versions read the set value back, so probing alone is fooled.
   There it's one deck, no crossfade and no slider. Mute uses the `muted` property, which
   iOS honours, so the mute button and M work everywhere.
+- **audio fx & analyser:** lazy `AudioContext` created on first user gesture. On non-iOS
+  (`!isIOS`) and when not reduced-motion, `ensureAnalyser()` routes both audio decks through
+  a same-origin `AnalyserNode` (`fftSize = 128`) so `sampleBass()` feeds real low-end energy
+  into the wavy scrubber amplitude and `#vinyl-glow` halo. On iOS/iPadOS we intentionally
+  skip `createMediaElementSource()` so Safari doesn't kill lock-screen/background audio when
+  suspending the `AudioContext`, using a subtle rhythmic fallback envelope instead. Optional
+  synthesized `playNeedleDrop()` and `playFavChime()` SFX (`lofi.sfx`, off by default,
+  toggled via `X` or the sticky `#sfx-toggle` switch at the bottom of `#picker`) follow
+  `master` volume all the way to `0`, stay silent when muted, only fire on manual
+  play/skip/favorite (never on automatic end-of-track crossfades), and never touch `<audio>`.
 - **crossfade morph:** `showActivity(label, autoHideMs)` drives `#xfade-pill` with an M3E
   shape-morphing SVG while a track crossfade (`CROSSFADE_S`) or slow load (>350 ms) is in
   flight. `hideActivity()` clears both timers so nothing runs at idle or when paused.
@@ -140,7 +150,7 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   capture-phase listener drops the click that follows (touch screens send that click after
   the HUD is back). The controls respond from the next tap. Keys still act straight away. The
   keydown handler must not call `wake()` before the Z key, or Z could never leave zen.
-- **toast / shortcuts / boot:** keys are Space, N/→, P/←, S, L, Q, ↑↓, M, T, V, F, Z and ?
+- **toast / shortcuts / boot:** keys are Space, N/→, P/←, S, L, Q, ↑↓, M, X, T, V, F, Z and ?
   (the `?` overlay lists them; keep it, README and this list in sync). `boot()` applies the
   default colours, then loads config, library and scenes in parallel,
   falls back to `ALL`/`AUTO` if a saved choice no longer exists, and retries every 5 s if
