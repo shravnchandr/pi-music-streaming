@@ -78,13 +78,18 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   reads work because covers are same-origin; serving art from elsewhere would taint the
   canvas and silently drop to the fallback colour.
 - **library:** `listDir`, `loadLibrary`, `loadScenes`, `parseName`.
-- **state:** current `station` (or `ALL`), a shuffled `queue`, `history` (up to 100 entries)
-  and `current`. `store` wraps localStorage under the `lofi.` prefix (`station`, `scene`,
-  `volume`, `muted`, `video`, `theme`) in try/catch.
+- **state:** current `station` (`ALL`, `FAVS`, or album name), a shuffled `queue`,
+  `history` (up to 100 entries), `favorites` (Set of track `src` paths) and `current`.
+  `store` wraps localStorage under the `lofi.` prefix (`station`, `scene`, `volume`,
+  `muted`, `video`, `theme`, `favorites`) in try/catch. `ensureQueue(min)` tops up `queue`
+  for Up Next display without disturbing already-queued tracks.
 - **volume:** two audio decks. Each has a `level` (fade position), and the effective
   volume is `level × master`. `fade()` is an equal-power (sin/cos) ramp. `canFade` checks
   whether `volume` can be set. On iOS it can't, so there's one deck, no crossfade and no
   slider.
+- **crossfade morph:** `showActivity(label, autoHideMs)` drives `#xfade-pill` with an M3E
+  shape-morphing SVG while a track crossfade (`CROSSFADE_S`) or slow load (>350 ms) is in
+  flight. `hideActivity()` clears both timers so nothing runs at idle or when paused.
 - **player:** `start(track, {crossfade, record})` loads the incoming deck. History and UI
   update (`commit()`) only after `play()` succeeds. The `busy` flag guards against
   overlapping transitions. Call `advance()`, not `start(nextTrack())`, so a skip during a
@@ -102,6 +107,13 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   everything, the cover and colours (`showCover()` → theme), the record's drop-in
   animation, and Media Session metadata (cover first, then the scene poster). The record
   spins with a CSS animation (`.vinyl-disc`, paused by `body.paused`), not JS.
+- **favorites, vinyl gestures & liner:** `toggleFavorite()` (double-tap vinyl, `L`, or
+  liner button) saves track `src` paths in `lofi.favorites`, pops M3E shape burst particles
+  (skipped on reduced motion), lights `#vinyl-fav-pip`, and exposes a `Favorites` station
+  (`FAVS`) in the picker and `S` cycle whenever non-empty. Pointer drag on `#vinyl-stage`
+  swipes left/right to skip/prev (guarded against `hud-soft` and `swallowClickUntil`), while
+  a single tap or clicking `#now` (`Q`) opens `<dialog id="liner">` with a CSS-spinning disc,
+  Favorite toggle, and **Up Next** / **Recent** track lists.
 - **stations:** the station button opens the `<dialog id="picker">` sheet (a popover on
   desktop, a bottom sheet at ≤720px). It lists stations, plus scenes when there's more
   than one. `cycleStation()` (S key) and `cycleScene()` (toolbar image button) step through
@@ -126,7 +138,7 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   capture-phase listener drops the click that follows (touch screens send that click after
   the HUD is back). The controls respond from the next tap. Keys still act straight away. The
   keydown handler must not call `wake()` before the Z key, or Z could never leave zen.
-- **toast / shortcuts / boot:** keys are Space, N/→, P/←, S, ↑↓, M, T, V, F, Z and ?
+- **toast / shortcuts / boot:** keys are Space, N/→, P/←, S, L, Q, ↑↓, M, T, V, F, Z and ?
   (the `?` overlay lists them; keep it, README and this list in sync). `boot()` applies the
   default colours, then loads config, library and scenes in parallel,
   falls back to `ALL`/`AUTO` if a saved choice no longer exists, and retries every 5 s if

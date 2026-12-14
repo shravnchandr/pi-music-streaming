@@ -53,6 +53,8 @@ To redo a scene, delete `build/video/<scene>/` and run `scripts/make-scenes.sh` 
 | N or → | Next track |
 | P or ← | Previous track (restarts the track if more than 3 s in) |
 | S | Next station |
+| L | Favorite / unfavorite current track |
+| Q | Liner note, Up Next & Recent queue |
 | ↑ ↓ | Volume |
 | M | Mute |
 | T | Theme: dark, light, auto |
@@ -61,10 +63,12 @@ To redo a scene, delete `build/video/<scene>/` and run `scripts/make-scenes.sh` 
 | Z | Zen mode |
 | ? | Show shortcuts |
 
-Tap the station name to choose a station or scene. The image button in the toolbar steps
-through the scenes. While music plays, the controls fade to a faint outline after 7 seconds
-without input (zen mode); move the mouse, tap or press a key to bring them back. The delay
-is `zenAfterSeconds` in `web/config.json`.
+Tap the station name to choose a station or scene. Swipe the record left or right to skip
+tracks, double-tap it to save a favorite (which unlocks a **Favorites** station), or tap the
+record or track title to see Up Next and recently played tracks. The image button in the
+toolbar steps through the scenes. While music plays, the controls fade to a faint outline
+after 7 seconds without input (zen mode); move the mouse, tap or press a key to bring them
+back. The delay is `zenAfterSeconds` in `web/config.json`.
 
 - **iPhone/iPad:** iOS doesn't let web pages set the volume, so tracks change with a short
   gap instead of a crossfade, and there's no volume slider. Playback continues with the
