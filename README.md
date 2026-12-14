@@ -6,7 +6,7 @@ home network, and a small web app plays them on any phone, tablet or laptop.
 - Shuffle everything or pick an album (a "station"), with crossfades between tracks
 - Walking-tour videos in the background, cut into ~12 minute parts and shuffled across scenes
 - A spinning record with the album art, and colours taken from each album cover
-- Dark, light or automatic theme (light between sunrise and sunset in New York)
+- Automatic light/dark theme following New York sunrise and sunset
 - Lock-screen controls, keyboard shortcuts, and a zen mode that fades the controls away
 - Installable to your home screen
 - The Pi starts serving on its own when it's plugged in
@@ -55,10 +55,8 @@ To redo a scene, delete `build/video/<scene>/` and run `scripts/make-scenes.sh` 
 | S | Next station |
 | L | Favorite / unfavorite current track |
 | Q | Liner note, Up Next & Recent queue |
-| ↑ ↓ | Volume |
 | M | Mute |
 | X | Vinyl needle-drop &amp; UI sounds on / off |
-| T | Theme: dark, light, auto |
 | V | Video on / off |
 | F | Fullscreen |
 | Z | Zen mode |
@@ -67,20 +65,18 @@ To redo a scene, delete `build/video/<scene>/` and run `scripts/make-scenes.sh` 
 Tap the station name to choose a station or scene, or toggle optional vinyl needle-drop
 and favorite sound effects (off by default, or press **X**). Swipe the record left or right
 to skip tracks, double-tap it to save a favorite (which unlocks a **Favorites** station), or
-tap the record or track title to see Up Next and recently played tracks. The image button in
-the toolbar steps through the scenes. While music plays, the controls fade to a faint outline
+tap the record or track title to see Up Next and recently played tracks. While music plays, the controls fade to a faint outline
 after 7 seconds without input (zen mode); move the mouse, tap or press a key to bring them
 back. The delay is `zenAfterSeconds` in `web/config.json`.
 
 - **iPhone/iPad:** iOS doesn't let web pages set the volume, so tracks change with a short
-  gap instead of a crossfade, and there's no volume slider (mute still works). Playback
-  continues with the screen locked.
+  gap instead of a crossfade (mute still works). Playback continues with the screen locked.
 - **Android and desktop:** 4-second crossfades.
 - **Data:** video streams at about 580 MB per hour. With Data Saver on, the player loops a
   single part. Video pauses when the page isn't visible, and nothing downloads while it's
   off.
 - **Reduced motion:** if your device asks for it, the video starts off and the record and
-  progress wave stay still.
+  halo stay still.
 - **Offline:** the app itself (page, font, icons) is cached, so it opens without the Pi.
   Music and video still need the Pi.
 

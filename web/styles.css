@@ -283,7 +283,7 @@ button svg { fill: currentColor; display: block; }
   line-height: 0.9;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
-  color: var(--primary);
+  color: var(--hero-sub);
   text-shadow: 0 4px 26px rgba(0, 0, 0, 0.48);
   transition: color 0.55s var(--effects);
 }
@@ -658,64 +658,13 @@ body.has-cover .vinyl-fallback { display: none; }
 .m3-tb-btn[hidden] { display: none; }
 .m3-tb-btn svg { width: 21px; height: 21px; flex: none; }
 
-/* Theme icon states */
-#theme-toggle svg { display: none; }
-body[data-theme-mode="dark"] #theme-toggle .icon-dark,
-body[data-theme-mode="light"] #theme-toggle .icon-light,
-body[data-theme-mode="auto"] #theme-toggle .icon-auto { display: block; }
-
-/* Video toggle slash */
+/* Mute & video toggle icon states */
+.icon-muted, [aria-pressed="true"] > .icon-vol { display: none; }
+[aria-pressed="true"] > .icon-muted { display: block; }
+#mute[aria-pressed="true"] { background: var(--secondary-container); color: var(--on-secondary-container); }
 #video-toggle .slash { opacity: 0; transition: opacity 0.25s ease; }
 #video-toggle[aria-pressed="false"] .slash { opacity: 1; }
 #video-toggle[aria-pressed="false"] { background: transparent; color: var(--on-surface-var); }
-
-/* Volume inside the toolbar: mute everywhere, the slider only where canFade */
-.tb-volume {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding-right: 6px;
-}
-.tb-volume[hidden], .vol-range[hidden] { display: none; }
-.icon-muted, [aria-pressed="true"] > .icon-vol { display: none; }
-[aria-pressed="true"] > .icon-muted { display: block; }
-
-.vol-range {
-  --p: 80%;
-  appearance: none;
-  -webkit-appearance: none;
-  width: 68px;
-  height: 28px;
-  margin: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.vol-range::-webkit-slider-runnable-track {
-  height: 5px;
-  border-radius: 999px;
-  background: linear-gradient(to right, var(--primary) var(--p), var(--surface-bright) var(--p));
-}
-.vol-range::-moz-range-track {
-  height: 5px;
-  border-radius: 999px;
-  background: linear-gradient(to right, var(--primary) var(--p), var(--surface-bright) var(--p));
-}
-.vol-range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
-  margin-top: -4.5px;
-  border-radius: 999px;
-  background: var(--primary);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-}
-.vol-range::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--primary);
-}
 
 /* Morphing Play/Pause FAB */
 .m3-fab {
@@ -743,45 +692,78 @@ body.paused .m3-fab { width: 86px; border-radius: 999px; }
 .m3-fab:not(.playing) .icon-play { display: block; animation: ico-pop 0.5s var(--spring-bouncy); }
 @keyframes ico-pop { from { transform: scale(0.45) rotate(-25deg); opacity: 0; } }
 
-/* ----------------------------------------------------- wavy scrubber --- */
+/* --------------------------------------------- M3E pill progress bar --- */
 
-.m3-wave-wrap { display: flex; flex-direction: column; gap: 3px; width: 100%; }
-.m3-wave-hit {
-  position: relative;
-  height: 28px;
+.m3-progress {
   display: flex;
   align-items: center;
-}
-.m3-wave-svg {
+  gap: 14px;
   width: 100%;
-  height: 26px;
-  overflow: visible;
-  display: block;
-  pointer-events: none;
 }
-.wave-range {
+.prog-time {
+  flex: none;
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.9);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
+  min-width: 2.8rem;
+}
+#duration { text-align: right; }
+
+.prog-track {
+  position: relative;
+  flex: 1;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.prog-active {
+  flex: var(--p, 0) 1 0%;
+  min-width: 0;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--hero-sub);
+  transition: background 0.5s var(--effects);
+}
+.prog-thumb {
+  flex: none;
+  width: 5px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--hero-sub);
+  transition: transform 0.35s var(--spring-bouncy), background 0.5s var(--effects);
+}
+.prog-inactive {
+  flex: calc(100 - var(--p, 0)) 1 0%;
+  min-width: 0;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--track-inactive);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  transition: background 0.5s var(--effects);
+}
+.prog-track[data-at="start"] .prog-active { display: none; }
+.prog-track[data-at="end"] .prog-inactive { display: none; }
+.prog-track:hover .prog-thumb,
+.prog-track.dragging .prog-thumb {
+  transform: scale(1.22, 1.16);
+}
+.prog-range {
   position: absolute;
-  inset: 0;
+  inset: -4px 0;
   width: 100%;
-  height: 100%;
+  height: calc(100% + 8px);
   margin: 0;
   opacity: 0;
   cursor: pointer;
 }
-.wave-range:disabled { cursor: default; }
-.m3-wave-hit:has(.wave-range:focus-visible) {
+.prog-range:disabled { cursor: default; }
+.prog-track:has(.prog-range:focus-visible) {
   outline: 2px solid var(--primary);
   outline-offset: 4px;
   border-radius: 999px;
-}
-
-.m3-times {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.72rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: rgba(255, 255, 255, 0.78);
 }
 
 /* -------------------------------------------------------------- toast --- */
@@ -1098,11 +1080,15 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   .title { font-size: 1.6rem; }
   .artist { font-size: 0.9rem; }
   .m3-toolbar-cluster { width: 100%; justify-content: space-between; gap: 10px; }
-  .m3-floating-toolbar { flex: 1; justify-content: space-between; height: 58px; padding: 5px; gap: 2px; }
-  .bg-item { width: 44px; height: 46px; }
-  .bg-item:active:not(:disabled) { width: 54px; }
-  .m3-tb-btn { min-width: 42px; height: 46px; padding: 0 8px; }
-  .tb-divider, .vol-range { display: none; }
+  .m3-floating-toolbar { height: 58px; padding: 5px 6px; gap: 4px; }
+  .bg-item { width: 46px; height: 46px; }
+  .bg-item:active:not(:disabled) { width: 56px; }
+  .m3-tb-btn { min-width: 46px; height: 46px; padding: 0 10px; }
+  .tb-divider { height: 22px; margin: 0 2px; }
+  .m3-progress { gap: 10px; }
+  .prog-time { font-size: 0.78rem; min-width: 2.5rem; }
+  .prog-active, .prog-inactive { height: 12px; }
+  .prog-thumb { height: 18px; }
   .m3-fab { width: 66px; height: 58px; border-radius: 18px; }
   body.paused .m3-fab { width: 74px; }
   .toast { top: calc(max(1rem, env(safe-area-inset-top)) + 52px); }

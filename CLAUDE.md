@@ -30,7 +30,7 @@ Mac                                         Pi (Raspberry Pi OS trixie, arm64)
 
 | Path | Role |
 |------|------|
-| `web/index.html` | Markup. Layers back to front: `.backdrop`, `.glow`, two `video.bgv`, `.scrim`, then `main`: the station button and clock/scene badge on top; the record, title, floating toolbar, play button and wave progress bar at the bottom |
+| `web/index.html` | Markup. Layers back to front: `.backdrop`, `.glow`, two `video.bgv`, `.scrim`, then `main`: the station button and clock/scene badge on top; the record, title, floating toolbar, play button and pill progress bar at the bottom |
 | `web/app.js` | The whole player, one ES module (~1100 lines), split into `// --- section ---` blocks |
 | `web/styles.css` | Material 3 Expressive look. Colour tokens (`--primary`, `--surface`, `--on-surface`, `--vibe`, …) are set from JS by `applyTonalScheme()`; `--poster` and `--cover` are set per scene/album. One layout breakpoint at 720px (phone portrait) |
 | `web/fonts/` | Roboto Flex (variable, latin + latin-ext woff2), self-hosted so the app never calls Google. Declared with `@font-face` at the top of styles.css |
@@ -70,35 +70,36 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
 - **theme:** colours come from the album cover. `extractCoverSeed()` draws the cover onto a
   48×48 canvas, bins pixels by hue (weighted by saturation and mid-lightness) and returns a
   `{h, s}` seed, cached per cover in `seedCache`. Albums without art fall back to
-  `hexToSeed(config color)`. `applyTonalScheme(seed)` derives every colour token for dark or
-  light mode and writes them on `:root`, plus `meta[name=theme-color]`. Theme modes are
-  `dark`, `light` and `auto` (stored as `lofi.theme`, cycled with T). `auto` is light while
-  the sun is up in NYC: `isNycDaytime()` computes solar elevation for 40.71° N, 74.01° W, and
-  `tickClock()` re-applies the scheme every 10 s so it flips at sunrise and sunset. Canvas
-  reads work because covers are same-origin; serving art from elsewhere would taint the
-  canvas and silently drop to the fallback colour.
+  `hexToSeed(config color)`. `applyTonalScheme(seed)` derives every colour token for light
+  or dark mode and writes them on `:root`, plus `meta[name=theme-color]`. The theme is
+  always automatic NYC sun: light while the sun is up in New York (`isNycDaytime()`
+  computes solar elevation for 40.71° N, 74.01° W), dark at night, refreshed every 10 s by
+  `tickClock()` so it flips at sunrise and sunset. Canvas reads work because covers are
+  same-origin; serving art from elsewhere would taint the canvas and silently drop to the
+  fallback colour.
 - **library:** `listDir`, `loadLibrary`, `loadScenes`, `parseName`.
 - **state:** current `station` (`ALL`, `FAVS`, or album name), a shuffled `queue`,
   `history` (up to 100 entries), `favorites` (Set of track `src` paths) and `current`.
-  `store` wraps localStorage under the `lofi.` prefix (`station`, `scene`, `volume`,
-  `muted`, `video`, `theme`, `favorites`, `sfx`) in try/catch. `ensureQueue(min)` tops up `queue`
+  `store` wraps localStorage under the `lofi.` prefix (`station`, `scene`,
+  `muted`, `video`, `favorites`, `sfx`) in try/catch. `ensureQueue(min)` tops up `queue`
   for Up Next display without disturbing already-queued tracks.
-- **volume:** two audio decks. Each has a `level` (fade position), and the effective
-  volume is `level × master`. `fade()` is an equal-power (sin/cos) ramp. `canFade` is false
-  on iOS/iPadOS, detected by user agent (iPadOS reports as a Mac with touch points): iOS
-  ignores `volume` but newer versions read the set value back, so probing alone is fooled.
-  There it's one deck, no crossfade and no slider. Mute uses the `muted` property, which
-  iOS honours, so the mute button and M work everywhere.
+- **volume:** two audio decks. Each has a `level` (fade position); `fade()` is an
+  equal-power (sin/cos) ramp on desktop/Android. There is no in-app volume slider (device
+  hardware controls handle volume). `canFade` is false on iOS/iPadOS, detected by user
+  agent (iPadOS reports as a Mac with touch points): iOS ignores `volume` but newer
+  versions read the set value back, so probing alone is fooled. There it's one deck and no
+  crossfade. Mute uses the `muted` property, which iOS honours, so the mute button and M
+  work everywhere.
 - **audio fx & analyser:** lazy `AudioContext` created on first user gesture. On non-iOS
   (`!isIOS`) and when not reduced-motion, `ensureAnalyser()` routes both audio decks through
   a same-origin `AnalyserNode` (`fftSize = 128`) so `sampleBass()` feeds real low-end energy
-  into the wavy scrubber amplitude and `#vinyl-glow` halo. On iOS/iPadOS we intentionally
-  skip `createMediaElementSource()` so Safari doesn't kill lock-screen/background audio when
+  into the `#vinyl-glow` halo. On iOS/iPadOS we intentionally skip
+  `createMediaElementSource()` so Safari doesn't kill lock-screen/background audio when
   suspending the `AudioContext`, using a subtle rhythmic fallback envelope instead. Optional
   synthesized `playNeedleDrop()` and `playFavChime()` SFX (`lofi.sfx`, off by default,
-  toggled via `X` or the sticky `#sfx-toggle` switch at the bottom of `#picker`) follow
-  `master` volume all the way to `0`, stay silent when muted, only fire on manual
-  play/skip/favorite (never on automatic end-of-track crossfades), and never touch `<audio>`.
+  toggled via `X` or the sticky `#sfx-toggle` switch at the bottom of `#picker`) stay silent
+  when muted, only fire on manual play/skip/favorite (never on automatic end-of-track
+  crossfades), and never touch `<audio>`.
 - **crossfade morph:** `showActivity(label, autoHideMs)` drives `#xfade-pill` with an M3E
   shape-morphing SVG while a track crossfade (`CROSSFADE_S`) or slow load (>350 ms) is in
   flight. `hideActivity()` clears both timers so nothing runs at idle or when paused.
@@ -107,14 +108,14 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   overlapping transitions. Call `advance()`, not `start(nextTrack())`, so a skip during a
   transition doesn't drop a track. The crossfade starts `CROSSFADE_S` (4 s) before the end.
   Errors retry with backoff (`onTrackError`).
-- **progress & wave:** the progress bar is an SVG wave (`drawWave()`) with a transparent
-  native `<input type=range id=seek>` on top for touch and keyboard. A damped spring
-  (`waveAmp`, `waveVel`) animates it in `waveLoop()` via requestAnimationFrame. The loop
-  must stay idle-safe: it only starts from `startWaveLoop()` (on play, track change or
-  seeking while playing), and stops itself once paused and settled, or when the tab is
-  hidden. Otherwise `renderProgress()` draws a flat wave on `timeupdate`. Don't add an
-  always-on rAF loop; a paused iPad left on a stand must use ~0 CPU. The tonearm angle
-  follows progress (`updateTonearm()`).
+- **progress & halo:** the progress bar (`#prog-track`) is an M3 Expressive segmented pill
+  slider (`drawProgress()` sets CSS `--p` and `data-at`) with inline `00:00` timestamps and
+  a transparent native `<input type=range id=seek>` on top for touch and keyboard. A
+  lightweight `haloLoop()` runs via requestAnimationFrame only while playing, visible, and
+  not reduced-motion to drive `#vinyl-glow` from `sampleBass()`; `stopHaloLoop()` cancels
+  it immediately on pause or tab hide and clears the inline styles. Don't add an always-on
+  rAF loop; a paused iPad left on a stand must use ~0 CPU. The tonearm angle follows
+  progress (`updateTonearm()`).
 - **now playing:** `showTrack()` sets the title, "Artist · Album" when shuffling
   everything, the cover and colours (`showCover()` → theme), the record's drop-in
   animation, and Media Session metadata (cover first, then the scene poster). The record
@@ -128,8 +129,8 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   Favorite toggle, and **Up Next** / **Recent** track lists.
 - **stations:** the station button opens the `<dialog id="picker">` sheet (a popover on
   desktop, a bottom sheet at ≤720px). It lists stations, plus scenes when there's more
-  than one. `cycleStation()` (S key) and `cycleScene()` (toolbar image button) step through
-  them without the sheet. The scene badge under the clock shows the current part's scene.
+  than one. `cycleStation()` (S key) steps through stations without the sheet. The scene
+  badge under the clock shows the current part's scene.
 - **scenes (background video):** two `video.bgv` screens crossfade over `PART_FADE_S`
   (1.5 s). The rules here are easy to break:
   - Nothing loads while video is off or the tab is hidden (`videoActive()`). A scene change
@@ -150,7 +151,7 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   capture-phase listener drops the click that follows (touch screens send that click after
   the HUD is back). The controls respond from the next tap. Keys still act straight away. The
   keydown handler must not call `wake()` before the Z key, or Z could never leave zen.
-- **toast / shortcuts / boot:** keys are Space, N/→, P/←, S, L, Q, ↑↓, M, X, T, V, F, Z and ?
+- **toast / shortcuts / boot:** keys are Space, N/→, P/←, S, L, Q, M, X, V, F, Z and ?
   (the `?` overlay lists them; keep it, README and this list in sync). `boot()` applies the
   default colours, then loads config, library and scenes in parallel,
   falls back to `ALL`/`AUTO` if a saved choice no longer exists, and retries every 5 s if
@@ -169,7 +170,7 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   bump `CACHE` (`lofi-shell-vN`) so installed copies pick it up.
 - Check idle cost when touching animation: with the player paused, Chrome's
   `Performance.getMetrics` TaskDuration should grow by only a few ms per second, and
-  `#w-active` should see no attribute changes.
+  `#vinyl-glow` should see no style changes.
 - Keep every request on the Pi's origin: no CDNs, web fonts or analytics.
 - Changing `config/Caddyfile` only reaches the Pi through `./deploy.sh --setup` (sudo).
 - Pi software: Raspberry Pi OS trixie, Caddy 2.6.2 from Debian. Services that start at
