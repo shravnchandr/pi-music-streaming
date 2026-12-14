@@ -49,7 +49,7 @@
       <div class="now-toolbar-row">
         <div class="now-left">
           <div id="vinyl-stage" class="vinyl-stage" role="button" tabindex="0" aria-label="Track details and queue (swipe to skip, double-tap to favorite)" title="Swipe to skip · Double-tap to favorite · Tap for Up Next">
-            <div class="vinyl-glow" aria-hidden="true"></div>
+            <div id="vinyl-glow" class="vinyl-glow" aria-hidden="true"></div>
             <div id="vinyl-drag" class="vinyl-drag">
               <div id="vinyl-spring" class="vinyl-spring">
                 <div id="vinyl-disc" class="vinyl-disc">
@@ -150,6 +150,12 @@
       <ul id="station-list" class="list"></ul>
       <h2 id="scene-h" class="sheet-h" hidden>Scenes</h2>
       <ul id="scene-list" class="list" hidden></ul>
+      <div class="sheet-pref">
+        <button id="sfx-toggle" class="pref-row" type="button" role="switch" aria-checked="true" title="Toggle vinyl needle-drop &amp; UI sounds (X)">
+          <span>Vinyl needle-drop</span>
+          <span class="m3-switch" aria-hidden="true"><span></span></span>
+        </button>
+      </div>
     </div>
   </dialog>
 
