@@ -853,6 +853,7 @@ function renderLiner() {
     mark.textContent = favorites.has(track.src) ? "♥" : "";
     b.append(trackLead(track.album), info, mark);
     b.addEventListener("click", () => {
+      if (busy) return; // a track is still loading; start() would ignore this one
       if (queueIdx >= 0) queue.splice(queueIdx, 1);
       ui.liner.close();
       if (!playing) setPlaying(true);
@@ -884,6 +885,7 @@ let dragStartX = 0;
 let dragDX = 0;
 let lastVinylTap = 0;
 let singleTapTimer = null;
+const DOUBLE_TAP_MS = 260; // one window for both, so a tap never opens the liner and favorites
 
 ui.vinylStage.addEventListener("pointerdown", (e) => {
   // Respect zen wake-on-first-tap and ignore gestures while library is still loading.
@@ -926,13 +928,13 @@ function finishVinylDrag(cancelled = false) {
     ui.vinylDrag.style.transform = "";
     ui.vinylDrag.style.opacity = "1";
     const now = performance.now();
-    if (now - lastVinylTap < 270) {
+    if (now - lastVinylTap < DOUBLE_TAP_MS) {
       clearTimeout(singleTapTimer);
       lastVinylTap = 0;
       toggleFavorite();
     } else {
       lastVinylTap = now;
-      singleTapTimer = setTimeout(openLiner, 240);
+      singleTapTimer = setTimeout(openLiner, DOUBLE_TAP_MS);
     }
   } else {
     ui.vinylDrag.classList.add("spring-back");
