@@ -12,18 +12,14 @@ const $ = (id) => document.getElementById(id);
 const ui = {
   station: $("station"), stationName: $("station-name"), picker: $("picker"),
   stationList: $("station-list"), sceneH: $("scene-h"), sceneList: $("scene-list"),
-  sfxToggle: $("sfx-toggle"),
-  sceneCycle: $("scene-cycle"), sceneBadge: $("scene-badge"),
+  sfxToggle: $("sfx-toggle"), sceneBadge: $("scene-badge"),
   xfadePill: $("xfade-pill"), xfadeSvg: $("xfade-svg"), xfadePath: $("xfade-path"), xfadeLabel: $("xfade-label"),
-  themeToggle: $("theme-toggle"),
   vinylStage: $("vinyl-stage"), vinylGlow: $("vinyl-glow"), vinylDrag: $("vinyl-drag"), vinylSpring: $("vinyl-spring"),
   vinylFavPip: $("vinyl-fav-pip"), favBurst: $("fav-burst"), tonearmPivot: $("tonearm-pivot"),
   now: $("now"), cover: $("cover"), title: $("title"), artist: $("artist"),
   prev: $("prev"), play: $("play"), next: $("next"),
-  seek: $("seek"), wActive: $("w-active"), wThumb: $("w-thumb"), wRest: $("w-rest"),
-  elapsed: $("elapsed"), duration: $("duration"),
-  volume: $("volume"), mute: $("mute"), vol: $("vol"),
-  status: $("status"), videoToggle: $("video-toggle"),
+  seek: $("seek"), progTrack: $("prog-track"), elapsed: $("elapsed"), duration: $("duration"),
+  mute: $("mute"), status: $("status"), videoToggle: $("video-toggle"),
   clock: $("clock"), toast: $("toast"),
   liner: $("liner"), linerArt: $("liner-art"), linerTitle: $("liner-title"),
   linerArtist: $("liner-artist"), linerAlbum: $("liner-album"),
@@ -45,7 +41,7 @@ const store = {
 };
 
 // iOS ignores HTMLMediaElement.volume (recent versions even read the new value back while
-// playing at full volume), so detect it by name: no crossfades and no volume slider there.
+// playing at full volume), so detect it by name: no crossfades there.
 // `muted` does work on iOS, so mute is available everywhere.
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); // iPadOS reports as a Mac
@@ -57,9 +53,6 @@ const colorFor = (album) => config.albums?.[album]?.color ?? config.defaultColor
 
 // ------------------------------------------------------------------ theme ---
 
-const THEME_MODES = ["dark", "light", "auto"];
-const THEME_LABELS = { dark: "Dark tonal", light: "Light tonal", auto: "Auto NYC sun" };
-let themeMode = THEME_MODES.includes(store.get("theme", "dark")) ? store.get("theme", "dark") : "dark";
 let currentSeed = { h: 32, s: 72 };
 const seedCache = new Map();
 
@@ -114,7 +107,7 @@ function isNycDaytime(date = new Date()) {
 function applyTonalScheme(seed) {
   currentSeed = seed;
   const { h: seedH, s: seedS } = seed;
-  const light = themeMode === "light" || (themeMode === "auto" && isNycDaytime());
+  const light = isNycDaytime();
   const tertH = (seedH + 46) % 360;
 
   const tokens = light ? {
@@ -166,8 +159,6 @@ function applyTonalScheme(seed) {
   const root = document.documentElement.style;
   Object.entries(tokens).forEach(([k, v]) => root.setProperty(k, v));
   root.colorScheme = light ? "light" : "dark";
-  document.body.dataset.themeMode = themeMode;
-  ui.themeToggle.setAttribute("aria-label", `Theme: ${THEME_LABELS[themeMode]}`);
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) metaTheme.setAttribute("content", tokens["--bg"]);
 }
@@ -199,15 +190,6 @@ function extractCoverSeed(img, src, fallbackHex) {
     return hexToSeed(fallbackHex);
   }
 }
-
-function cycleTheme() {
-  themeMode = THEME_MODES[(THEME_MODES.indexOf(themeMode) + 1) % THEME_MODES.length];
-  store.set("theme", themeMode);
-  applyTonalScheme(currentSeed);
-  toast(THEME_LABELS[themeMode]);
-}
-
-ui.themeToggle.addEventListener("click", cycleTheme);
 
 // ---------------------------------------------------------------- library ---
 
@@ -335,7 +317,6 @@ function ensureQueue(min = 4) {
 
 // ----------------------------------------------------------------- volume ---
 
-let master = store.get("volume", 0.8);
 let muted = store.get("muted", false);
 
 const decks = canFade ? [new Audio(), new Audio()] : [new Audio()];
@@ -346,32 +327,19 @@ const fadeTimers = new Map();
 
 function applyVolume(d) {
   d.muted = muted;
-  if (canFade) d.volume = Math.max(0, Math.min(1, d.level * master));
-}
-
-function setMaster(v, { announce = false } = {}) {
-  master = Math.max(0, Math.min(1, v));
-  if (master > 0) muted = false;
-  store.set("volume", master);
-  store.set("muted", muted);
-  decks.forEach(applyVolume);
-  renderVolume();
-  if (announce) toast(muted ? "Muted" : `Volume ${Math.round(master * 100)}%`);
+  if (canFade) d.volume = Math.max(0, Math.min(1, d.level));
 }
 
 function toggleMute() {
   muted = !muted;
   store.set("muted", muted);
   decks.forEach(applyVolume);
-  renderVolume();
-  toast(muted ? "Muted" : canFade ? `Volume ${Math.round(master * 100)}%` : "Unmuted");
+  renderMute();
+  toast(muted ? "Muted" : "Unmuted");
 }
 
-function renderVolume() {
-  const shown = muted ? 0 : master;
-  ui.vol.value = String(Math.round(shown * 100));
-  ui.vol.style.setProperty("--p", `${shown * 100}%`);
-  ui.mute.setAttribute("aria-pressed", String(muted || (canFade && master === 0)));
+function renderMute() {
+  ui.mute.setAttribute("aria-pressed", String(muted));
   ui.mute.setAttribute("aria-label", muted ? "Unmute" : "Mute");
 }
 
@@ -450,7 +418,7 @@ function ensureAnalyser() {
 /** Sample low-end bass energy (0..1) from the live AnalyserNode, or a gentle fallback on iOS/mute. */
 function sampleBass() {
   if (!playing) return 0;
-  if (analyser && freqData && !muted && master > 0.02) {
+  if (analyser && freqData && !muted) {
     analyser.getByteFrequencyData(freqData);
     // Bins 0..3 cover ~0..680 Hz at 44.1/48 kHz (kick + bassline).
     const avg = (freqData[0] + freqData[1] + freqData[2] + freqData[3]) / (4 * 255);
@@ -458,14 +426,13 @@ function sampleBass() {
   }
   if (muted) return 0.14;
   // Subtle ~88 BPM lofi pulse fallback on iOS or quiet track intros.
-  const beat = Math.pow(Math.max(0, Math.sin(wavePhase * 0.46)), 6);
+  const beat = Math.pow(Math.max(0, Math.sin(haloPhase * 0.46)), 6);
   return 0.16 + beat * 0.36;
 }
 
 /** Warm vinyl needle-drop: soft stylus thump + brief band-limited LP crackle. */
 function playNeedleDrop() {
-  const vol = canFade ? master : 1;
-  if (!sfxOn || muted || vol <= 0) return;
+  if (!sfxOn || muted) return;
   const ctx = ensureAudioCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
@@ -474,7 +441,7 @@ function playNeedleDrop() {
   osc.type = "sine";
   osc.frequency.setValueAtTime(108, now);
   osc.frequency.exponentialRampToValueAtTime(38, now + 0.09);
-  g.gain.setValueAtTime(0.14 * vol, now);
+  g.gain.setValueAtTime(0.14, now);
   g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
   osc.connect(g).connect(ctx.destination);
   osc.start(now);
@@ -494,15 +461,14 @@ function playNeedleDrop() {
   bp.frequency.value = 1850;
   bp.Q.value = 0.9;
   const cg = ctx.createGain();
-  cg.gain.value = 0.18 * vol;
+  cg.gain.value = 0.18;
   src.connect(bp).connect(cg).connect(ctx.destination);
   src.start(now);
 }
 
 /** Soft two-note warm chime when favoriting or unfavoriting a track. */
 function playFavChime(added) {
-  const vol = canFade ? master : 1;
-  if (!sfxOn || muted || vol <= 0) return;
+  if (!sfxOn || muted) return;
   const ctx = ensureAudioCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
@@ -513,7 +479,7 @@ function playFavChime(added) {
     o.type = "triangle";
     o.frequency.value = f;
     g.gain.setValueAtTime(0.0001, now + idx * 0.06);
-    g.gain.linearRampToValueAtTime(0.085 * vol, now + idx * 0.06 + 0.015);
+    g.gain.linearRampToValueAtTime(0.085, now + idx * 0.06 + 0.015);
     g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.22);
     o.connect(g).connect(ctx.destination);
     o.start(now + idx * 0.06);
@@ -701,25 +667,23 @@ function setPlaying(on) {
   ui.play.classList.toggle("playing", on);
   ui.play.setAttribute("aria-label", on ? "Pause" : "Play");
   updateTonearm();
-  if (on) {
-    waveVel += 1.6;
-    startWaveLoop();
-  }
+  if (on) startHaloLoop();
+  else stopHaloLoop();
   if ("mediaSession" in navigator) navigator.mediaSession.playbackState = on ? "playing" : "paused";
   wake();
 }
 
-// --------------------------------------------------- progress & wave ---
+// --------------------------------------------------- progress & halo ---
 
 let dragging = false;
 let seekPct = 0; // 0..1
-let wavePhase = 0;
-let waveAmp = 0;
-let waveVel = 0;
+let haloPhase = 0;
 let bassSmooth = 0;
 let rafId = null;
 
-const fmt = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "0:00");
+const fmt = (s) => (Number.isFinite(s)
+  ? `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`
+  : "00:00");
 
 let isDraggingVinyl = false;
 
@@ -728,20 +692,13 @@ function updateTonearm() {
   ui.tonearmPivot.style.transform = `rotate(${armDeg.toFixed(1)}deg)`;
 }
 
-function drawWave(pct, amp, phase) {
-  const W = 800;
-  const xEnd = Math.max(8, Math.min(W - 14, W * pct));
-  if (amp < 0.08) {
-    ui.wActive.setAttribute("d", `M 2 13 L ${Math.max(2, xEnd - 4).toFixed(1)} 13`);
-  } else {
-    let d = `M 2 ${(13 + Math.sin(phase) * amp).toFixed(2)}`;
-    for (let x = 5; x <= xEnd - 4; x += 3) {
-      d += ` L ${x.toFixed(1)} ${(13 + Math.sin(x * 0.24 - phase) * amp).toFixed(2)}`;
-    }
-    ui.wActive.setAttribute("d", d);
-  }
-  ui.wThumb.setAttribute("x", (xEnd - 3).toFixed(1));
-  ui.wRest.setAttribute("x1", (xEnd + 8).toFixed(1));
+function drawProgress(pct) {
+  const clamped = Math.max(0, Math.min(1, pct));
+  const val = clamped * 100;
+  ui.progTrack.style.setProperty("--p", val.toFixed(2));
+  if (val < 0.4) ui.progTrack.dataset.at = "start";
+  else if (val > 99.6) ui.progTrack.dataset.at = "end";
+  else delete ui.progTrack.dataset.at;
 }
 
 function renderProgress() {
@@ -751,84 +708,52 @@ function renderProgress() {
   ui.seek.value = String(Math.round(seekPct * 1000));
   ui.elapsed.textContent = fmt(d.currentTime);
   ui.duration.textContent = fmt(d.duration);
+  drawProgress(seekPct);
   updateTonearm();
-  if (rafId === null) drawWave(seekPct, 0, 0);
 }
 
 ui.seek.addEventListener("input", () => {
   dragging = true;
+  ui.progTrack.classList.add("dragging");
   seekPct = Number(ui.seek.value) / 1000;
   ui.elapsed.textContent = fmt(seekPct * (deck().duration || 0));
+  drawProgress(seekPct);
   updateTonearm();
-  if (playing && !reducedMotion) {
-    waveVel += 0.9;
-    startWaveLoop();
-  } else {
-    drawWave(seekPct, 0, 0);
-  }
 });
 ui.seek.addEventListener("change", () => {
   const d = deck();
   if (d.duration) d.currentTime = (Number(ui.seek.value) / 1000) * d.duration;
   dragging = false;
+  ui.progTrack.classList.remove("dragging");
   renderProgress();
 });
 
-function resetVinylGlow() {
+function stopHaloLoop() {
+  if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
   bassSmooth = 0;
   ui.vinylGlow.style.transform = "";
   ui.vinylGlow.style.opacity = "";
 }
 
-function waveLoop() {
+function haloLoop() {
   rafId = null;
-  if (document.hidden || reducedMotion) return;
-
+  if (!playing || document.hidden || reducedMotion) { stopHaloLoop(); return; }
+  haloPhase += 0.085;
   const rawBass = sampleBass();
   bassSmooth += (rawBass - bassSmooth) * 0.18;
-
-  // Music-reactive wavy scrubber amplitude & subtle phase energy
-  const targetAmp = playing ? (2.2 + bassSmooth * 4.2) : 0;
-  waveVel = (waveVel + (targetAmp - waveAmp) * 0.11) * 0.78;
-  waveAmp = Math.max(0, waveAmp + waveVel);
-  if (playing) wavePhase += 0.08 + bassSmooth * 0.045;
-
-  // Stop scheduling frames once paused and the wave has flattened to rest.
-  if (!playing && waveAmp < 0.05 && Math.abs(waveVel) < 0.02) {
-    waveAmp = 0;
-    waveVel = 0;
-    resetVinylGlow();
-    drawWave(seekPct, 0, 0);
-    return;
-  }
-
-  // Bass-breathing vinyl halo while playing
-  if (playing) {
-    ui.vinylGlow.style.transform = `scale(${(0.90 + bassSmooth * 0.38).toFixed(3)})`;
-    ui.vinylGlow.style.opacity = (0.24 + bassSmooth * 0.44).toFixed(3);
-  }
-
-  drawWave(seekPct, waveAmp, wavePhase);
-  rafId = requestAnimationFrame(waveLoop);
+  ui.vinylGlow.style.transform = `scale(${(0.90 + bassSmooth * 0.38).toFixed(3)})`;
+  ui.vinylGlow.style.opacity = (0.24 + bassSmooth * 0.44).toFixed(3);
+  rafId = requestAnimationFrame(haloLoop);
 }
 
-function startWaveLoop() {
-  if (reducedMotion || document.hidden) {
-    resetVinylGlow();
-    drawWave(seekPct, 0, 0);
-    return;
-  }
-  if (!playing && waveAmp === 0 && waveVel === 0) {
-    resetVinylGlow();
-    drawWave(seekPct, 0, 0);
-    return;
-  }
-  if (rafId === null) rafId = requestAnimationFrame(waveLoop);
+function startHaloLoop() {
+  if (!playing || reducedMotion || document.hidden) { stopHaloLoop(); return; }
+  if (rafId === null) rafId = requestAnimationFrame(haloLoop);
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && rafId !== null) { cancelAnimationFrame(rafId); rafId = null; resetVinylGlow(); }
-  else if (!document.hidden && (playing || waveAmp > 0 || Math.abs(waveVel) > 0.02)) startWaveLoop();
+  if (document.hidden) stopHaloLoop();
+  else if (playing) startHaloLoop();
 });
 
 // --------------------------------------------------------------- now playing ---
@@ -860,15 +785,13 @@ function showTrack(track, { auto = false } = {}) {
   ui.seek.disabled = false;
   seekPct = 0;
   ui.seek.value = "0";
-  ui.elapsed.textContent = "0:00";
-  ui.duration.textContent = "0:00";
+  ui.elapsed.textContent = "00:00";
+  ui.duration.textContent = "00:00";
+  drawProgress(0);
   updateTonearm();
   if (playing) {
-    waveVel += 2.6;
     if (!auto) playNeedleDrop();
-    startWaveLoop();
-  } else {
-    drawWave(0, 0, 0);
+    startHaloLoop();
   }
 
   if ("mediaSession" in navigator) {
@@ -1292,14 +1215,6 @@ function pickScene(id) {
   if (label) toast(label);
 }
 
-function cycleScene() {
-  if (scenes.length < 2) return;
-  const choices = [AUTO, ...scenes.map((s) => s.id)];
-  pickScene(choices[(choices.indexOf(sceneChoice) + 1) % choices.length]);
-}
-
-ui.sceneCycle.addEventListener("click", cycleScene);
-
 // Two <video> screens: one visible, the other empty until it preloads the next
 // random part shortly before it's needed.
 const screens = [...document.querySelectorAll(".bgv")];
@@ -1485,7 +1400,7 @@ document.addEventListener("click", (e) => {
 
 function tickClock() {
   ui.clock.textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: false });
-  if (themeMode === "auto") applyTonalScheme(currentSeed);
+  applyTonalScheme(currentSeed);
 }
 tickClock();
 setInterval(tickClock, 10_000);
@@ -1506,7 +1421,7 @@ function showShortcuts() {
   const frag = document.createDocumentFragment();
   const keys = [
     ["Space", "play"], ["N", "next"], ["←", "prev"], ["S", "station"], ["L", "favorite"], ["Q", "queue"],
-    ["↑↓", "volume"], ["M", "mute"], ["X", "vinyl sfx"], ["T", "theme"], ["V", "video"], ["F", "fullscreen"], ["Z", "soften"],
+    ["M", "mute"], ["X", "vinyl sfx"], ["V", "video"], ["F", "fullscreen"], ["Z", "soften"],
   ];
   keys.forEach(([k, label], i) => {
     const kbd = document.createElement("kbd");
@@ -1529,7 +1444,6 @@ ui.play.addEventListener("click", togglePlay);
 ui.next.addEventListener("click", () => { if (!playing) setPlaying(true); advance({ crossfade: true }); });
 ui.prev.addEventListener("click", previous);
 ui.mute.addEventListener("click", toggleMute);
-ui.vol.addEventListener("input", () => setMaster(Number(ui.vol.value) / 100));
 
 document.addEventListener("keydown", (e) => {
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -1548,11 +1462,8 @@ document.addEventListener("keydown", (e) => {
     s: cycleStation,
     l: () => toggleFavorite(),
     q: openLiner,
-    ArrowUp: () => !onRange && canFade && setMaster(master + 0.05, { announce: true }),
-    ArrowDown: () => !onRange && canFade && setMaster(master - 0.05, { announce: true }),
     m: toggleMute,
     x: toggleSfx,
-    t: cycleTheme,
     v: toggleVideo,
     f: toggleFullscreen,
     z: toggleSoften,
@@ -1577,12 +1488,10 @@ if ("mediaSession" in navigator) {
 // -------------------------------------------------------------------- boot ---
 
 async function boot() {
-  ui.volume.hidden = false;
-  ui.vol.hidden = !canFade;
-  renderVolume();
+  renderMute();
   renderSfxToggle();
   applyTonalScheme(hexToSeed(config.defaultColor));
-  drawWave(0, 0, 0);
+  drawProgress(0);
   try {
     const [cfg, lib, sc] = await Promise.all([
       fetch("/config.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
@@ -1597,7 +1506,6 @@ async function boot() {
     if (station === FAVS && !favoriteTracks().length) station = ALL;
     else if (station !== ALL && station !== FAVS && !albums.some((a) => a.name === station)) station = ALL;
     if (sceneChoice !== AUTO && !scenes.some((s) => s.id === sceneChoice)) sceneChoice = AUTO;
-    ui.sceneCycle.hidden = scenes.length < 2;
     renderStationPill();
     applyScene();
     if (station !== ALL && station !== FAVS) showCover(coverFor(station), colorFor(station));
