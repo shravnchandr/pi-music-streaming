@@ -34,7 +34,7 @@ Mac                                         Pi (Raspberry Pi OS trixie, arm64)
 | `web/app.js` | The whole player, one ES module (~1100 lines), split into `// --- section ---` blocks |
 | `web/styles.css` | Material 3 Expressive look. Colour tokens (`--primary`, `--surface`, `--on-surface`, `--vibe`, …) are set from JS by `applyTonalScheme()`; `--poster` and `--cover` are set per scene/album. One layout breakpoint at 720px (phone portrait) |
 | `web/fonts/` | Roboto Flex (variable, latin + latin-ext woff2), self-hosted so the app never calls Google. Declared with `@font-face` at the top of styles.css |
-| `web/config.json` | `defaultColor`, `zenAfterSeconds`, `albums.<name>.color` (fallback seed when an album has no art) & optional `moods` (tags for Auto NYC Mood), `scenes.<slug>` (short labels) |
+| `web/config.json` | `defaultColor`, `zenAfterSeconds`, `weather` (`false` disables Open-Meteo), `albums.<name>.color` (fallback seed when an album has no art) & optional `moods` (tags for Auto NYC Mood), `scenes.<slug>` (short labels) |
 | `web/sw.js` | Service worker. Caches the app shell (including the fonts) only, network first. Never touches `/music/` or `/video/` |
 | `web/manifest.webmanifest`, `web/icons/` | PWA install. Icons come from `scripts/make-icons.py` (pure Python) |
 | `config/Caddyfile` | One origin. `file_server browse` returns JSON listings when sent `Accept: application/json` |
@@ -127,13 +127,15 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   swipes left/right to skip/prev (guarded against `hud-soft` and `swallowClickUntil`), while
   a single tap or clicking `#now` (`Q`) opens `<dialog id="liner">` with a CSS-spinning disc,
   Favorite toggle, and **Up Next** / **Recent** track lists.
-- **nyc weather & mood:** `fetchNycWeather()` optionally queries Open-Meteo (Manhattan
-  40.7128° N, 74.0060° W, Celsius, every 15 min when visible) to display `#weather-badge`
-  (`NYC · 7°C 🌧`) and inform **Auto NYC Mood** (`NYC` station). Offline or blocked requests
-  fail silently without console noise, leaving `#weather-badge` hidden and falling back to
-  Manhattan local daypart (`nycDaypart()`). `nycMoodAlbums()` scores albums by weather +
-  daypart (`config.albums.<name>.moods` or keyword defaults), and `nycMoodScenes()` filters
-  scenes to match live Manhattan conditions when `station === NYC` and `sceneChoice === AUTO`.
+- **nyc weather & mood:** `fetchNycWeather()` queries Open-Meteo (Manhattan 40.7128° N,
+  74.0060° W, Celsius, every 15 min when visible) unless `config.weather === false`, to
+  display `#weather-badge` (`NYC · 7°C 🌧`) and inform **Auto NYC Mood** (`NYC` station).
+  Offline or disabled weather leaves `#weather-badge` hidden with zero console noise and
+  falls back to Manhattan local daypart (`nycDaypart()`). `tickClock()` resets `queue` and
+  refreshes scenes whenever the NYC daypart changes so Auto NYC Mood transitions promptly at
+  5:00, 12:00, 17:00 and 22:00. `nycMoodAlbums()` scores albums by weather + daypart
+  (`config.albums.<name>.moods` or keyword defaults), and `nycMoodScenes()` filters scenes
+  to match live Manhattan conditions when `station === NYC` and `sceneChoice === AUTO`.
 - **stations:** the station button opens the `<dialog id="picker">` sheet (a popover on
   desktop, a bottom sheet at ≤720px). It lists `Shuffle everything`, `Auto NYC Mood`,
   `Favorites` (when non-empty), individual albums, plus scenes when there's more than one.
@@ -186,7 +188,8 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   `#vinyl-glow` should see no style changes.
 - Keep all app assets, fonts, music, art and video on the Pi's origin (no CDNs, web fonts
   or analytics). The single optional external request is Open-Meteo for live Manhattan
-  weather (`fetchNycWeather()`), which fails silently offline.
+  weather (`fetchNycWeather()`), which fails silently offline and can be disabled with
+  `"weather": false` in `web/config.json`.
 - Changing `config/Caddyfile` only reaches the Pi through `./deploy.sh --setup` (sudo).
 - Pi software: Raspberry Pi OS trixie, Caddy 2.6.2 from Debian. Services that start at
   boot: caddy, avahi-daemon (`.local` name), NetworkManager, ssh.

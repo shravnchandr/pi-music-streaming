@@ -51,7 +51,7 @@ const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
 const canFade = !isIOS && (() => { const a = new Audio(); a.volume = 0.5; return a.volume === 0.5; })();
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-let config = { albums: {}, defaultColor: "#f4c98b", zenAfterSeconds: 7 };
+let config = { albums: {}, defaultColor: "#f4c98b", zenAfterSeconds: 7, weather: true };
 const colorFor = (album) => config.albums?.[album]?.color ?? config.defaultColor;
 
 // ------------------------------------------------------------------ theme ---
@@ -1186,9 +1186,9 @@ function renderWeather() {
   renderStandbyMeta();
 }
 
-/** Optional live Manhattan weather in °C via Open-Meteo; fails silently offline. */
+/** Optional live Manhattan weather in °C via Open-Meteo (disable with `"weather": false` in config.json); fails silently offline. */
 async function fetchNycWeather() {
-  if (document.hidden) return;
+  if (config.weather === false || document.hidden) return;
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${NYC_LAT}&longitude=${NYC_LON}` +
     `&current=temperature_2m,weather_code,is_day&temperature_unit=celsius&timezone=America%2FNew_York`;
   let timer;
@@ -1610,11 +1610,21 @@ document.addEventListener("click", (e) => {
   e.stopPropagation();
 }, true);
 
+let lastNycDaypart = nycDaypart().id;
 function tickClock() {
   const timeStr = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: false });
   ui.clock.textContent = timeStr;
   ui.standbyTime.textContent = timeStr;
   applyTonalScheme(currentSeed);
+  const part = nycDaypart().id;
+  if (part !== lastNycDaypart) {
+    lastNycDaypart = part;
+    if (station === NYC) {
+      queue = [];
+      applyScene();
+      if (ui.liner.open) renderLiner();
+    }
+  }
   if (station === NYC) renderStationPill();
 }
 tickClock();

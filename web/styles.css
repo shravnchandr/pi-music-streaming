@@ -170,8 +170,16 @@ body.hud-soft { cursor: none; }
     transform 0.85s var(--spring-bouncy);
 }
 body.hud-soft .standby-clock {
-  opacity: 0.94;
+  opacity: 0.96;
   transform: translate(-50%, -50%) scale(1);
+}
+.standby-clock::before {
+  content: "";
+  position: absolute;
+  inset: -42% -30%;
+  z-index: -1;
+  background: radial-gradient(ellipse at center, rgba(10, 8, 14, 0.42) 0%, rgba(10, 8, 14, 0.16) 46%, transparent 72%);
+  pointer-events: none;
 }
 .standby-time {
   font-size: clamp(5.4rem, 16vw, 10.5rem);
@@ -181,7 +189,7 @@ body.hud-soft .standby-clock {
   letter-spacing: -0.05em;
   font-variant-numeric: tabular-nums;
   color: var(--hero-sub);
-  text-shadow: 0 12px 48px rgba(0, 0, 0, 0.52);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65), 0 14px 48px rgba(0, 0, 0, 0.58);
   transition: color 0.55s var(--effects);
 }
 .standby-meta {

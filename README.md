@@ -70,8 +70,9 @@ the controls fade to a faint outline after 7 seconds without input and a large *
 desk clock appears over the NYC sky (zen mode); move the mouse, tap or press a key to bring
 the corner clock and controls back. The delay is `zenAfterSeconds` in `web/config.json`.
 When the background crossfades into a new NYC scene, a brief **"Drifting to…"** postcard
-pill announces it. Live Manhattan weather (°C) comes from Open-Meteo and stays hidden
-cleanly when offline.
+pill announces it. Live Manhattan weather (°C) comes from Open-Meteo, stays hidden cleanly
+when offline, and can be turned off completely by setting `"weather": false` in
+`web/config.json`.
 
 - **iPhone/iPad:** iOS doesn't let web pages set the volume, so tracks change with a short
   gap instead of a crossfade (mute still works). Playback continues with the screen locked.
