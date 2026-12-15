@@ -20,6 +20,12 @@
   <video class="bgv" muted playsinline preload="auto" aria-hidden="true"></video>
   <div class="scrim" aria-hidden="true"></div>
 
+  <!-- Zen StandBy desk clock: hidden during normal use, springs in over the NYC sky in zen mode -->
+  <div id="standby" class="standby-clock" aria-hidden="true">
+    <time id="standby-time" class="standby-time"></time>
+    <p id="standby-meta" class="standby-meta" hidden></p>
+  </div>
+
   <main>
     <header class="top-row">
       <div class="top-left-cluster">
@@ -37,9 +43,10 @@
         </div>
       </div>
 
-      <div class="clock-corner" aria-label="Current time and scene">
+      <div class="clock-corner" aria-label="Current time, weather and scene">
         <time id="clock" class="clock-digits"></time>
         <div class="clock-badges">
+          <span id="weather-badge" class="clock-badge weather-badge" hidden></span>
           <span id="scene-badge" class="clock-badge" hidden></span>
         </div>
       </div>
@@ -125,6 +132,14 @@
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <div id="postcard" class="scene-postcard" role="status" aria-live="polite" aria-hidden="true">
+    <span class="postcard-pin" aria-hidden="true"></span>
+    <span class="postcard-copy">
+      <span class="postcard-kicker">Drifting to</span>
+      <span id="postcard-scene" class="postcard-scene"></span>
+    </span>
+  </div>
 
   <dialog id="picker" aria-labelledby="picker-title">
     <div class="sheet">

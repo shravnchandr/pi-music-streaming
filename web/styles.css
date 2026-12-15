@@ -148,7 +148,56 @@ main {
 
 /* Soften HUD: fades the overlay 80% so the NYC window takes over, while staying one tap away. */
 body.hud-soft main { opacity: 0.2; pointer-events: none; } /* first tap only wakes */
+body.hud-soft .clock-corner { opacity: 0; transform: translateY(-6px) scale(0.94); }
 body.hud-soft { cursor: none; }
+
+/* StandBy Desk Clock (shown in zen mode; corner clock otherwise) */
+.standby-clock {
+  position: fixed;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -44%) scale(0.86);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    opacity 0.65s var(--effects),
+    transform 0.85s var(--spring-bouncy);
+}
+body.hud-soft .standby-clock {
+  opacity: 0.94;
+  transform: translate(-50%, -50%) scale(1);
+}
+.standby-time {
+  font-size: clamp(5.4rem, 16vw, 10.5rem);
+  font-weight: 860;
+  font-variation-settings: "wdth" 122, "opsz" 144;
+  line-height: 0.88;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+  color: var(--hero-sub);
+  text-shadow: 0 12px 48px rgba(0, 0, 0, 0.52);
+  transition: color 0.55s var(--effects);
+}
+.standby-meta {
+  margin: 0;
+  padding: 0.36rem 0.95rem;
+  border-radius: 999px;
+  background: rgba(14, 12, 18, 0.42);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+.standby-meta[hidden] { display: none; }
 
 button {
   font: inherit;
@@ -259,6 +308,11 @@ button svg { fill: currentColor; display: block; }
   opacity: 1;
   box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.25);
 }
+.split-dot.nyc {
+  background: linear-gradient(135deg, #f4c98b 0%, #7fc4a8 52%, #8f86e0 100%);
+  opacity: 1;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.22);
+}
 
 .station-chev {
   width: 22px;
@@ -275,6 +329,7 @@ button svg { fill: currentColor; display: block; }
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
+  transition: opacity 0.5s var(--effects), transform 0.65s var(--spring-bouncy);
 }
 .clock-digits {
   font-size: clamp(2.4rem, 5.4vw, 3.9rem);
@@ -287,10 +342,11 @@ button svg { fill: currentColor; display: block; }
   text-shadow: 0 4px 26px rgba(0, 0, 0, 0.48);
   transition: color 0.55s var(--effects);
 }
-.clock-badges { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.clock-badges { display: flex; align-items: center; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
 .clock-badge {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
   padding: 5px 12px;
   border-radius: 999px;
   background: var(--surface);
@@ -302,6 +358,7 @@ button svg { fill: currentColor; display: block; }
   transition: background 0.5s var(--effects), color 0.5s var(--effects);
 }
 .clock-badge[hidden] { display: none; }
+.weather-badge { font-variant-numeric: tabular-nums; }
 
 /* ------------------------------------------------------- bottom dock --- */
 
@@ -772,6 +829,7 @@ body.paused .m3-fab { width: 86px; border-radius: 999px; }
   position: fixed;
   left: 50%;
   top: max(1.5rem, env(safe-area-inset-top));
+  width: max-content;
   max-width: calc(100vw - 2rem);
   padding: 0.55rem 1.1rem;
   border-radius: 999px;
@@ -796,6 +854,60 @@ body.paused .m3-fab { width: 86px; border-radius: 999px; }
   background: var(--surface-high);
   color: var(--primary);
   margin-right: 0.25rem;
+}
+
+/* "Drifting to…" NYC Scene Postcard Pill */
+.scene-postcard {
+  position: fixed;
+  left: 50%;
+  top: max(1.5rem, env(safe-area-inset-top));
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.48rem 1.05rem 0.48rem 0.78rem;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--on-surface);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
+  opacity: 0;
+  transform: translate(-50%, -22px) scale(0.88);
+  transition: opacity 0.34s var(--effects), transform 0.62s var(--spring-bouncy), background 0.5s var(--effects);
+  pointer-events: none;
+  z-index: 38;
+}
+.scene-postcard.show {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+.postcard-pin {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex: none;
+  background: var(--primary);
+  box-shadow: 0 0 0 4px var(--primary-container);
+}
+.postcard-copy {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.42rem;
+  min-width: 0;
+}
+.postcard-kicker {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--on-surface-var);
+  flex: none;
+}
+.postcard-scene {
+  font-size: 0.86rem;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ------------------------------------------------- M3E picker dialog --- */
@@ -865,6 +977,12 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   background: var(--c, var(--primary-container));
 }
 .dot.all { background: conic-gradient(#e0a458, #7fc4a8, #a58fd6, #ec9fb0, #e0a458); }
+.dot.nyc {
+  background: linear-gradient(135deg, #f4c98b 0%, #7fc4a8 52%, #8f86e0 100%);
+  color: #161214;
+  font-size: 0.92rem;
+  line-height: 1;
+}
 .dot.fav { background: var(--tertiary); color: var(--on-tertiary); }
 .dot.fav svg { width: 1rem; height: 1rem; fill: currentColor; }
 .list button[aria-current="true"] .dot.fav { background: rgba(0, 0, 0, 0.16); color: var(--on-primary); }
@@ -1091,7 +1209,10 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   .prog-thumb { height: 18px; }
   .m3-fab { width: 66px; height: 58px; border-radius: 18px; }
   body.paused .m3-fab { width: 74px; }
-  .toast { top: calc(max(1rem, env(safe-area-inset-top)) + 52px); }
+  .toast, .scene-postcard { top: calc(max(1rem, env(safe-area-inset-top)) + 52px); }
+  .standby-clock { top: 38%; }
+  .standby-time { font-size: clamp(4.2rem, 23vw, 6.2rem); }
+  .standby-meta { font-size: 0.78rem; padding: 0.3rem 0.8rem; }
   .xfade-pill { display: none; }
   .liner-vinyl { width: 78px; height: 78px; }
 
