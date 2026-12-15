@@ -30,11 +30,11 @@ Mac                                         Pi (Raspberry Pi OS trixie, arm64)
 
 | Path | Role |
 |------|------|
-| `web/index.html` | Markup. Layers back to front: `.backdrop`, `.glow`, two `video.bgv`, `.scrim`, then `main`: the station button and clock/scene badge on top; the record, title, floating toolbar, play button and pill progress bar at the bottom |
+| `web/index.html` | Markup. Layers back to front: `.backdrop`, `.glow`, two `video.bgv`, `.scrim`, `#standby` (zen StandBy desk clock), then `main`: the station button and corner clock/weather/scene badges on top; the record, title, floating toolbar, play button and pill progress bar at the bottom; plus `#toast`, `#postcard`, `#picker` and `#liner` |
 | `web/app.js` | The whole player, one ES module (~1100 lines), split into `// --- section ---` blocks |
 | `web/styles.css` | Material 3 Expressive look. Colour tokens (`--primary`, `--surface`, `--on-surface`, `--vibe`, …) are set from JS by `applyTonalScheme()`; `--poster` and `--cover` are set per scene/album. One layout breakpoint at 720px (phone portrait) |
 | `web/fonts/` | Roboto Flex (variable, latin + latin-ext woff2), self-hosted so the app never calls Google. Declared with `@font-face` at the top of styles.css |
-| `web/config.json` | `defaultColor`, `zenAfterSeconds`, `albums.<name>.color` (fallback seed when an album has no art), `scenes.<slug>` (short labels) |
+| `web/config.json` | `defaultColor`, `zenAfterSeconds`, `albums.<name>.color` (fallback seed when an album has no art) & optional `moods` (tags for Auto NYC Mood), `scenes.<slug>` (short labels) |
 | `web/sw.js` | Service worker. Caches the app shell (including the fonts) only, network first. Never touches `/music/` or `/video/` |
 | `web/manifest.webmanifest`, `web/icons/` | PWA install. Icons come from `scripts/make-icons.py` (pure Python) |
 | `config/Caddyfile` | One origin. `file_server browse` returns JSON listings when sent `Accept: application/json` |
@@ -78,7 +78,7 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   same-origin; serving art from elsewhere would taint the canvas and silently drop to the
   fallback colour.
 - **library:** `listDir`, `loadLibrary`, `loadScenes`, `parseName`.
-- **state:** current `station` (`ALL`, `FAVS`, or album name), a shuffled `queue`,
+- **state:** current `station` (`ALL`, `NYC`, `FAVS`, or album name), a shuffled `queue`,
   `history` (up to 100 entries), `favorites` (Set of track `src` paths) and `current`.
   `store` wraps localStorage under the `lofi.` prefix (`station`, `scene`,
   `muted`, `video`, `favorites`, `sfx`) in try/catch. `ensureQueue(min)` tops up `queue`
@@ -127,10 +127,18 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   swipes left/right to skip/prev (guarded against `hud-soft` and `swallowClickUntil`), while
   a single tap or clicking `#now` (`Q`) opens `<dialog id="liner">` with a CSS-spinning disc,
   Favorite toggle, and **Up Next** / **Recent** track lists.
+- **nyc weather & mood:** `fetchNycWeather()` optionally queries Open-Meteo (Manhattan
+  40.7128° N, 74.0060° W, Celsius, every 15 min when visible) to display `#weather-badge`
+  (`NYC · 7°C 🌧`) and inform **Auto NYC Mood** (`NYC` station). Offline or blocked requests
+  fail silently without console noise, leaving `#weather-badge` hidden and falling back to
+  Manhattan local daypart (`nycDaypart()`). `nycMoodAlbums()` scores albums by weather +
+  daypart (`config.albums.<name>.moods` or keyword defaults), and `nycMoodScenes()` filters
+  scenes to match live Manhattan conditions when `station === NYC` and `sceneChoice === AUTO`.
 - **stations:** the station button opens the `<dialog id="picker">` sheet (a popover on
-  desktop, a bottom sheet at ≤720px). It lists stations, plus scenes when there's more
-  than one. `cycleStation()` (S key) steps through stations without the sheet. The scene
-  badge under the clock shows the current part's scene.
+  desktop, a bottom sheet at ≤720px). It lists `Shuffle everything`, `Auto NYC Mood`,
+  `Favorites` (when non-empty), individual albums, plus scenes when there's more than one.
+  `cycleStation()` (S key) steps through stations without the sheet. The scene badge under
+  the clock shows the current part's scene.
 - **scenes (background video):** two `video.bgv` screens crossfade over `PART_FADE_S`
   (1.5 s). The rules here are easy to break:
   - Nothing loads while video is off or the tab is hidden (`videoActive()`). A scene change
@@ -143,9 +151,14 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   - `nextPart()` is a Fisher–Yates shuffle over the pool (one pinned scene or all of them)
     and avoids repeating the visible part.
   - Data Saver (`navigator.connection.saveData`) or a single-part pool means loop one part.
-- **soften hud (zen):** after `zenAfterSeconds` (7) of no input while playing,
-  `enterSoften()` adds `body.hud-soft`: all of `main` fades to 20% opacity, the scrim
-  lightens and the cursor hides. Any pointer, touch, wheel or key input calls `wake()`.
+  - Whenever `swapTo()` crossfades into a different NYC scene while video is active (not on
+    initial boot or same-scene parts), `showPostcard()` springs `#postcard` (`"Drifting to…"`)
+    down for 3.2 s.
+- **soften hud (zen) & standby clock:** after `zenAfterSeconds` (7) of no input while playing,
+  `enterSoften()` adds `body.hud-soft`: all of `main` fades to 20% opacity, `.clock-corner`
+  hides, `#standby` (oversized `Roboto Flex` desk clock + weather/scene caption) springs in
+  centered over the NYC sky, the scrim lightens and the cursor hides. Any pointer, touch,
+  wheel or key input calls `wake()`.
   A tap on the faded HUD only wakes it: `main` has `pointer-events: none` while faded
   (mouse), and the pointerdown/touchstart that wakes it sets `swallowClickUntil` so a
   capture-phase listener drops the click that follows (touch screens send that click after
@@ -171,7 +184,9 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
 - Check idle cost when touching animation: with the player paused, Chrome's
   `Performance.getMetrics` TaskDuration should grow by only a few ms per second, and
   `#vinyl-glow` should see no style changes.
-- Keep every request on the Pi's origin: no CDNs, web fonts or analytics.
+- Keep all app assets, fonts, music, art and video on the Pi's origin (no CDNs, web fonts
+  or analytics). The single optional external request is Open-Meteo for live Manhattan
+  weather (`fetchNycWeather()`), which fails silently offline.
 - Changing `config/Caddyfile` only reaches the Pi through `./deploy.sh --setup` (sudo).
 - Pi software: Raspberry Pi OS trixie, Caddy 2.6.2 from Debian. Services that start at
   boot: caddy, avahi-daemon (`.local` name), NetworkManager, ssh.
@@ -181,9 +196,6 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
 These are ideas the user wants. Confirm with them before starting any of them.
 
 - Remote access over HTTPS with Tailscale, in front of Caddy.
-- Time-of-day moods: favour certain albums by time of day.
-- Weather-aware rain: Open-Meteo on the client, perhaps favouring the rain, thunderstorm
-  and snow scenes.
 - Focus timer: Pomodoro with soft chimes.
 - Ambient mixer: rain, café and tape-hiss layers.
 - The Pi playing music itself at boot through its headphone jack or HDMI (offered, not
