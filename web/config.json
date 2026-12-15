@@ -1,15 +1,16 @@
 {
   "defaultColor": "#f4c98b",
   "zenAfterSeconds": 7,
+  "weather": true,
   "albums": {
-    "Afternoon Jazz":            { "color": "#e0a458" },
-    "Bossa Lofi":                { "color": "#7fc4a8" },
-    "Journey Through Time":      { "color": "#a58fd6" },
-    "Lofi Girl x LEGO Building": { "color": "#f0c84a" },
-    "Lofi Girl x Secret Lair":   { "color": "#8f86e0" },
-    "Lofi Girl x The Sims":      { "color": "#72d08a" },
-    "Parisian Romance":          { "color": "#ec9fb0" },
-    "Summer in Rio":             { "color": "#f39a5d" }
+    "Afternoon Jazz":            { "color": "#e0a458", "moods": ["afternoon", "evening", "rain", "cloudy", "snow"] },
+    "Bossa Lofi":                { "color": "#7fc4a8", "moods": ["morning", "afternoon", "clear", "rain"] },
+    "Journey Through Time":      { "color": "#a58fd6", "moods": ["evening", "night", "rain", "storm", "snow"] },
+    "Lofi Girl x LEGO Building": { "color": "#f0c84a", "moods": ["morning", "afternoon", "clear", "cloudy"] },
+    "Lofi Girl x Secret Lair":   { "color": "#8f86e0", "moods": ["night", "storm", "rain", "snow"] },
+    "Lofi Girl x The Sims":      { "color": "#72d08a", "moods": ["morning", "afternoon", "clear"] },
+    "Parisian Romance":          { "color": "#ec9fb0", "moods": ["evening", "night", "rain", "snow", "cloudy"] },
+    "Summer in Rio":             { "color": "#f39a5d", "moods": ["morning", "afternoon", "clear"] }
   },
   "scenes": {
     "morning-walk-in-the-rain-times-square-new-york":           "Times Square, Morning Rain",
@@ -21,5 +22,5 @@
     "walking-in-thunderstorm-manhattan-new-york-times-square":  "Times Square Thunderstorm",
     "walking-in-times-square-snowfall-nyc":                     "Times Square Snowfall"
   },
-  "_help": "Per album: \"color\" tints the station dot and the video-off glow. \"scenes\" maps a scene folder name to a shorter label (optional)."
+  "_help": "Per album: \"color\" tints the station dot and video-off glow, \"moods\" tags albums for Auto NYC Mood. \"scenes\" maps folder names to shorter labels. Set \"weather\": false to disable Open-Meteo requests."
 }

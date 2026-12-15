@@ -5,6 +5,7 @@ const CROSSFADE_S = 4;
 const AUDIO_EXT = /\.(mp3|m4a|aac|ogg|opus|flac|wav)$/i;
 const VIDEO_EXT = /\.(mp4|webm)$/i;
 const ALL = "__all__";
+const NYC = "__nyc__";
 const FAVS = "__favs__";
 const AUTO = "__auto__";
 
@@ -12,7 +13,9 @@ const $ = (id) => document.getElementById(id);
 const ui = {
   station: $("station"), stationName: $("station-name"), picker: $("picker"),
   stationList: $("station-list"), sceneH: $("scene-h"), sceneList: $("scene-list"),
-  sfxToggle: $("sfx-toggle"), sceneBadge: $("scene-badge"),
+  sfxToggle: $("sfx-toggle"), weatherBadge: $("weather-badge"), sceneBadge: $("scene-badge"),
+  standby: $("standby"), standbyTime: $("standby-time"), standbyMeta: $("standby-meta"),
+  postcard: $("postcard"), postcardScene: $("postcard-scene"),
   xfadePill: $("xfade-pill"), xfadeSvg: $("xfade-svg"), xfadePath: $("xfade-path"), xfadeLabel: $("xfade-label"),
   vinylStage: $("vinyl-stage"), vinylGlow: $("vinyl-glow"), vinylDrag: $("vinyl-drag"), vinylSpring: $("vinyl-spring"),
   vinylFavPip: $("vinyl-fav-pip"), favBurst: $("fav-burst"), tonearmPivot: $("tonearm-pivot"),
@@ -48,7 +51,7 @@ const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
 const canFade = !isIOS && (() => { const a = new Audio(); a.volume = 0.5; return a.volume === 0.5; })();
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-let config = { albums: {}, defaultColor: "#f4c98b", zenAfterSeconds: 7 };
+let config = { albums: {}, defaultColor: "#f4c98b", zenAfterSeconds: 7, weather: true };
 const colorFor = (album) => config.albums?.[album]?.color ?? config.defaultColor;
 
 // ------------------------------------------------------------------ theme ---
@@ -277,6 +280,7 @@ function favoriteTracks() {
 
 function tracksFor(choice) {
   if (choice === ALL) return albums.flatMap((a) => a.tracks);
+  if (choice === NYC) return nycMoodAlbums().flatMap((a) => a.tracks);
   if (choice === FAVS) return favoriteTracks();
   return albums.find((a) => a.name === choice)?.tracks ?? [];
 }
@@ -761,7 +765,7 @@ document.addEventListener("visibilitychange", () => {
 function setStatus(text) { ui.status.textContent = text; }
 
 function showTrack(track, { auto = false } = {}) {
-  const showAlbum = station === ALL || station === FAVS;
+  const showAlbum = station === ALL || station === NYC || station === FAVS;
   ui.title.textContent = track.title;
   ui.artist.replaceChildren(document.createTextNode(track.artist || track.album));
   if (showAlbum && track.artist) {
@@ -1065,10 +1069,163 @@ function showCover(src, fallbackHex) {
   }
 }
 
+// ---------------------------------------------------------- nyc weather & mood ---
+
+const NYC_LAT = 40.7128;
+const NYC_LON = -74.0060;
+const WEATHER_REFRESH_MS = 15 * 60_000;
+let nycWeather = null; // { tempC, code, kind, icon, label, isDay, fetchedAt }
+
+function classifyWmo(code, isDay) {
+  if (code >= 95) return { kind: "storm", icon: "⛈", label: "Storm" };
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return { kind: "snow", icon: "❄", label: "Snow" };
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return { kind: "rain", icon: "🌧", label: "Rain" };
+  if (code === 2 || code === 3 || code === 45 || code === 48) return { kind: "cloudy", icon: "☁", label: "Cloudy" };
+  return { kind: "clear", icon: isDay ? "☀" : "☾", label: isDay ? "Clear" : "Clear Night" };
+}
+
+function nycLocalHour(date = new Date()) {
+  try {
+    const h = Number(new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/New_York", hour: "numeric", hour12: false,
+    }).format(date));
+    return Number.isFinite(h) ? h % 24 : date.getHours();
+  } catch { return date.getHours(); }
+}
+
+function nycDaypart(date = new Date()) {
+  const h = nycLocalHour(date);
+  if (h >= 5 && h < 12) return { id: "morning", label: "Morning" };
+  if (h >= 12 && h < 17) return { id: "afternoon", label: "Afternoon" };
+  if (h >= 17 && h < 22) return { id: "evening", label: "Evening" };
+  return { id: "night", label: "Late Night" };
+}
+
+/** Current Manhattan mood combining live weather (when online) with NYC time of day. */
+function nycMood() {
+  const part = nycDaypart();
+  const kind = nycWeather?.kind || null;
+  const tag = kind === "storm" ? "Storm"
+    : kind === "snow" ? "Snow"
+    : kind === "rain" ? (part.id === "morning" ? "Morning Rain" : "Rain")
+    : part.label;
+  return { part: part.id, partLabel: part.label, kind, tag, icon: nycWeather?.icon || (isNycDaytime() ? "☀" : "☾") };
+}
+
+/** Pick albums matching the current NYC weather & daypart, configurable via config.albums.<name>.moods. */
+function nycMoodAlbums() {
+  const { part, kind } = nycMood();
+  const defaultTags = (name) => {
+    const n = name.toLowerCase();
+    const tags = [];
+    if (/bossa|rio|summer|sims|lego|morning/.test(n)) tags.push("morning", "afternoon", "clear");
+    if (/jazz|afternoon|coffee|cafe/.test(n)) tags.push("afternoon", "evening", "rain", "cloudy", "snow");
+    if (/paris|romance|evening|sunset/.test(n)) tags.push("evening", "night", "rain", "snow", "cloudy");
+    if (/journey|secret|lair|night|dream|midnight|space/.test(n)) tags.push("night", "evening", "rain", "storm", "snow");
+    return tags.length ? tags : ["morning", "afternoon", "evening", "night", "clear", "cloudy", "rain", "snow", "storm"];
+  };
+  const scored = albums.map((a) => {
+    const raw = config.albums?.[a.name]?.moods;
+    const tags = Array.isArray(raw) && raw.length ? raw : defaultTags(a.name);
+    let score = 0;
+    if (kind && tags.includes(kind)) score += 2;
+    if (tags.includes(part)) score += 1;
+    return { a, score };
+  });
+  const best = scored.filter((x) => x.score >= 2).map((x) => x.a);
+  if (best.length) return best;
+  const decent = scored.filter((x) => x.score >= 1).map((x) => x.a);
+  return decent.length ? decent : albums;
+}
+
+/** Pick NYC scenes matching live Manhattan weather & daypart (falls back to all scenes). */
+function nycMoodScenes() {
+  if (!scenes.length) return [];
+  const { part, kind } = nycMood();
+  const match = (re) => scenes.filter((s) => re.test(`${s.id} ${s.label}`.toLowerCase()));
+  if (kind === "storm") {
+    const m = match(/thunder|storm/);
+    if (m.length) return m;
+    const r = match(/rain/);
+    if (r.length) return r;
+  }
+  if (kind === "snow") {
+    const m = match(/snow/);
+    if (m.length) return m;
+  }
+  if (kind === "rain") {
+    if (part === "morning") {
+      const mr = match(/morning.*rain|rain.*morning/);
+      if (mr.length) return mr;
+    }
+    const r = match(/rain/);
+    if (r.length) return r;
+  }
+  if (kind === "clear" || kind === "cloudy" || !kind) {
+    if (part === "morning") {
+      const m = match(/morning|stroll|around/);
+      if (m.length) return m;
+    }
+    const stroll = match(/stroll|around/);
+    if (stroll.length) return stroll;
+    const dry = scenes.filter((s) => !/thunder|storm|snow|heavy/.test(`${s.id} ${s.label}`.toLowerCase()));
+    if (dry.length) return dry;
+  }
+  return scenes;
+}
+
+function renderWeather() {
+  if (!nycWeather) {
+    ui.weatherBadge.hidden = true;
+    renderStandbyMeta();
+    return;
+  }
+  ui.weatherBadge.textContent = `NYC · ${nycWeather.tempC}°C ${nycWeather.icon}`;
+  ui.weatherBadge.hidden = false;
+  if (station === NYC) renderStationPill();
+  renderStandbyMeta();
+}
+
+/** Optional live Manhattan weather in °C via Open-Meteo (disable with `"weather": false` in config.json); fails silently offline. */
+async function fetchNycWeather() {
+  if (config.weather === false || document.hidden) return;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${NYC_LAT}&longitude=${NYC_LON}` +
+    `&current=temperature_2m,weather_code,is_day&temperature_unit=celsius&timezone=America%2FNew_York`;
+  let timer;
+  try {
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    if (ctrl) timer = setTimeout(() => ctrl.abort(), 6000);
+    const r = await fetch(url, { cache: "no-store", ...(ctrl ? { signal: ctrl.signal } : {}) });
+    if (!r.ok) return;
+    const data = await r.json();
+    const cur = data?.current;
+    if (!cur || typeof cur.temperature_2m !== "number") return;
+    const isDay = cur.is_day === 1;
+    const prevKind = nycWeather?.kind ?? null;
+    nycWeather = {
+      tempC: Math.round(cur.temperature_2m),
+      code: Number(cur.weather_code ?? 0),
+      isDay,
+      fetchedAt: Date.now(),
+      ...classifyWmo(Number(cur.weather_code ?? 0), isDay),
+    };
+    renderWeather();
+    if (station === NYC && nycWeather.kind !== prevKind) {
+      queue = [];
+      applyScene();
+    }
+  } catch {
+    // Offline or Pi-only LAN without internet: keep weather badge hidden cleanly.
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ---------------------------------------------------------------- stations ---
 
 function stationLabel(choice) {
   if (choice === ALL) return "Shuffle everything";
+  if (choice === NYC) return `Auto NYC · ${nycMood().tag}`;
   if (choice === FAVS) return "Favorites";
   return choice;
 }
@@ -1077,6 +1234,7 @@ function renderStationPill() {
   ui.stationName.textContent = stationLabel(station);
   const dot = ui.station.querySelector(".split-dot");
   dot.classList.toggle("all", station === ALL);
+  dot.classList.toggle("nyc", station === NYC);
 }
 
 function listItem({ label, meta, current: isCurrent, lead, onPick }) {
@@ -1111,6 +1269,12 @@ function renderPicker() {
     s.style.backgroundImage = `url("${a.cover}")`;
     return s;
   };
+  const nycLead = () => {
+    const s = document.createElement("span");
+    s.className = "dot nyc";
+    s.textContent = nycMood().icon;
+    return s;
+  };
   const favCount = favoriteTracks().length;
   const favLead = () => {
     const s = document.createElement("span");
@@ -1120,6 +1284,7 @@ function renderPicker() {
   };
   ui.stationList.replaceChildren(
     listItem({ label: "Shuffle everything", meta: `${total}`, current: station === ALL, lead: dot(null, true), onPick: () => pickStation(ALL) }),
+    listItem({ label: "Auto NYC Mood", meta: nycMood().tag, current: station === NYC, lead: nycLead(), onPick: () => pickStation(NYC) }),
     ...(favCount ? [listItem({ label: "Favorites", meta: `${favCount}`, current: station === FAVS, lead: favLead(), onPick: () => pickStation(FAVS) })] : []),
     ...albums.map((a) => listItem({
       label: a.name, meta: `${a.tracks.length}`, current: station === a.name,
@@ -1144,19 +1309,21 @@ function renderPicker() {
 
 function pickStation(choice) {
   if (choice === station) return;
+  const wasNyc = station === NYC;
   station = choice;
   store.set("station", station);
   queue = [];
   renderStationPill();
+  if (wasNyc !== (station === NYC) && sceneChoice === AUTO) applyScene();
   if (playing) advance({ crossfade: true });
-  else if (station !== ALL && station !== FAVS) showCover(coverFor(station), colorFor(station));
+  else if (station !== ALL && station !== NYC && station !== FAVS) showCover(coverFor(station), colorFor(station));
   else applyTonalScheme(hexToSeed(config.defaultColor));
   toast(stationLabel(station));
 }
 
 function cycleStation() {
   if (!albums.length) return;
-  const choices = [ALL, ...(favoriteTracks().length ? [FAVS] : []), ...albums.map((a) => a.name)];
+  const choices = [ALL, NYC, ...(favoriteTracks().length ? [FAVS] : []), ...albums.map((a) => a.name)];
   pickStation(choices[(choices.indexOf(station) + 1) % choices.length]);
 }
 
@@ -1183,17 +1350,49 @@ let videoOn = store.get("video", !reducedMotion);
 // Each part remembers its scene's poster (for the video-off backdrop and lock screen).
 const posterOf = new Map();
 const sceneLabelOf = new Map();
+let lastSceneLabel = "";
+let postcardTimer;
 
-/** The parts to shuffle: one pinned scene, or every part of every scene. */
+function hidePostcard() {
+  clearTimeout(postcardTimer);
+  ui.postcard.classList.remove("show");
+  ui.postcard.setAttribute("aria-hidden", "true");
+}
+
+/** Compact M3E "Drifting to…" postcard pill when the background switches to a new NYC scene. */
+function showPostcard(label, ms = 3200) {
+  if (!label) return;
+  clearTimeout(toastTimer);
+  ui.toast.classList.remove("show");
+  ui.postcardScene.textContent = label;
+  ui.postcard.classList.add("show");
+  ui.postcard.setAttribute("aria-hidden", "false");
+  clearTimeout(postcardTimer);
+  postcardTimer = setTimeout(hidePostcard, ms);
+}
+
+/** The parts to shuffle: one pinned scene, NYC mood scenes when Auto NYC Mood is active, or all scenes. */
 function currentPool() {
   const pinned = sceneChoice !== AUTO && scenes.find((s) => s.id === sceneChoice);
-  const chosen = pinned ? [pinned] : scenes;
-  return { id: pinned ? pinned.id : AUTO, parts: chosen.flatMap((s) => s.parts) };
+  if (pinned) return { id: pinned.id, parts: pinned.parts.slice() };
+  if (station === NYC) {
+    const chosen = nycMoodScenes();
+    return { id: `nyc:${nycMood().kind || nycMood().part}:${chosen.map((s) => s.id).join(",")}`, parts: chosen.flatMap((s) => s.parts) };
+  }
+  return { id: AUTO, parts: scenes.flatMap((s) => s.parts) };
 }
 
 function currentPoster() {
   const src = screens[shown]?.dataset.src;
   return (src && posterOf.get(src)) || scenes.find((s) => s.poster)?.poster || null;
+}
+
+function renderStandbyMeta() {
+  const parts = [];
+  if (nycWeather) parts.push(`NYC · ${nycWeather.tempC}°C ${nycWeather.icon}`);
+  if (lastSceneLabel) parts.push(lastSceneLabel);
+  ui.standbyMeta.textContent = parts.join("  ·  ");
+  ui.standbyMeta.hidden = !parts.length;
 }
 
 function setPoster() {
@@ -1203,8 +1402,10 @@ function setPoster() {
   const label = (src && sceneLabelOf.get(src))
     || (sceneChoice !== AUTO ? scenes.find((s) => s.id === sceneChoice)?.label : scenes[0]?.label)
     || "";
+  lastSceneLabel = label;
   ui.sceneBadge.textContent = label;
   ui.sceneBadge.hidden = !label;
+  renderStandbyMeta();
 }
 
 function pickScene(id) {
@@ -1212,7 +1413,7 @@ function pickScene(id) {
   store.set("scene", id);
   applyScene();
   const label = id === AUTO ? "Shuffle all scenes" : scenes.find((s) => s.id === id)?.label;
-  if (label) toast(label);
+  if (label && (id === AUTO || !videoActive())) toast(label);
 }
 
 // Two <video> screens: one visible, the other empty until it preloads the next
@@ -1262,6 +1463,8 @@ async function swapTo(src) {
   if (!src) return;
   if (swapping) { pendingSrc = src; return; }
   swapping = true;
+  const prevSrc = screens[shown]?.dataset.src || "";
+  const prevLabel = prevSrc ? (sceneLabelOf.get(prevSrc) || "") : "";
   const incoming = screens[1 - shown];
   const outgoing = screens[shown];
   load(incoming, src);
@@ -1273,6 +1476,10 @@ async function swapTo(src) {
   shown = 1 - shown;
   swapping = false;
   setPoster();
+  // Celebrate crossfading into a different NYC neighborhood/weather scene (not initial boot or same-scene parts).
+  if (prevLabel && lastSceneLabel && lastSceneLabel !== prevLabel && videoActive()) {
+    showPostcard(lastSceneLabel);
+  }
   // Once the crossfade is done, empty the old screen. The next part loads near the end.
   setTimeout(() => { if (outgoing !== screens[shown]) unload(outgoing); }, PART_FADE_S * 1000 + 200);
   if (pendingSrc) {
@@ -1344,7 +1551,12 @@ function toggleVideo() {
 
 ui.videoToggle.addEventListener("click", toggleVideo);
 // Don't spend battery or data on a video nobody can see.
-document.addEventListener("visibilitychange", applyVideo);
+document.addEventListener("visibilitychange", () => {
+  applyVideo();
+  if (!document.hidden && (!nycWeather || Date.now() - nycWeather.fetchedAt >= WEATHER_REFRESH_MS)) {
+    fetchNycWeather();
+  }
+});
 
 // ------------------------------------------------------------ soften hud ---
 
@@ -1398,17 +1610,32 @@ document.addEventListener("click", (e) => {
   e.stopPropagation();
 }, true);
 
+let lastNycDaypart = nycDaypart().id;
 function tickClock() {
-  ui.clock.textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: false });
+  const timeStr = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: false });
+  ui.clock.textContent = timeStr;
+  ui.standbyTime.textContent = timeStr;
   applyTonalScheme(currentSeed);
+  const part = nycDaypart().id;
+  if (part !== lastNycDaypart) {
+    lastNycDaypart = part;
+    if (station === NYC) {
+      queue = [];
+      applyScene();
+      if (ui.liner.open) renderLiner();
+    }
+  }
+  if (station === NYC) renderStationPill();
 }
 tickClock();
 setInterval(tickClock, 10_000);
+setInterval(fetchNycWeather, WEATHER_REFRESH_MS);
 
 // ------------------------------------------------------------------- toast ---
 
 let toastTimer;
 function toast(content, ms = 1800) {
+  hidePostcard();
   ui.toast.replaceChildren();
   if (typeof content === "string") ui.toast.textContent = content;
   else ui.toast.append(content);
@@ -1504,11 +1731,12 @@ async function boot() {
     scenes = sc.map((s) => ({ ...s, label: config.scenes?.[s.id] || s.label }))
       .sort((a, b) => a.label.localeCompare(b.label));
     if (station === FAVS && !favoriteTracks().length) station = ALL;
-    else if (station !== ALL && station !== FAVS && !albums.some((a) => a.name === station)) station = ALL;
+    else if (station !== ALL && station !== NYC && station !== FAVS && !albums.some((a) => a.name === station)) station = ALL;
     if (sceneChoice !== AUTO && !scenes.some((s) => s.id === sceneChoice)) sceneChoice = AUTO;
     renderStationPill();
     applyScene();
-    if (station !== ALL && station !== FAVS) showCover(coverFor(station), colorFor(station));
+    fetchNycWeather();
+    if (station !== ALL && station !== NYC && station !== FAVS) showCover(coverFor(station), colorFor(station));
     else applyTonalScheme(hexToSeed(config.defaultColor));
     renderFavoriteUI();
     if (!albums.length) { setStatus("No music found on the Pi."); return; }

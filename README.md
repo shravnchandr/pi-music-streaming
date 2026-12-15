@@ -3,11 +3,11 @@
 A personal lofi player. A Raspberry Pi serves your music and background videos over your
 home network, and a small web app plays them on any phone, tablet or laptop.
 
-- Shuffle everything or pick an album (a "station"), with crossfades between tracks
-- Walking-tour videos in the background, cut into ~12 minute parts and shuffled across scenes
+- Shuffle everything, pick an album, or use **Auto NYC Mood** (matches Manhattan's live weather and time of day)
+- Walking-tour videos in the background, cut into ~12 minute parts and shuffled across scenes with "Drifting to…" scene postcards
 - A spinning record with the album art, and colours taken from each album cover
-- Automatic light/dark theme following New York sunrise and sunset
-- Lock-screen controls, keyboard shortcuts, and a zen mode that fades the controls away
+- Automatic light/dark theme following New York sunrise and sunset, plus live Manhattan weather (°C)
+- Lock-screen controls, keyboard shortcuts, and a zen mode with a large StandBy desk clock over the NYC sky
 - Installable to your home screen
 - The Pi starts serving on its own when it's plugged in
 
@@ -62,12 +62,17 @@ To redo a scene, delete `build/video/<scene>/` and run `scripts/make-scenes.sh` 
 | Z | Zen mode |
 | ? | Show shortcuts |
 
-Tap the station name to choose a station or scene, or toggle optional vinyl needle-drop
+Tap the station name to choose a station (including **Auto NYC Mood**), pin a scene, or toggle optional vinyl needle-drop
 and favorite sound effects (off by default, or press **X**). Swipe the record left or right
 to skip tracks, double-tap it to save a favorite (which unlocks a **Favorites** station), or
-tap the record or track title to see Up Next and recently played tracks. While music plays, the controls fade to a faint outline
-after 7 seconds without input (zen mode); move the mouse, tap or press a key to bring them
-back. The delay is `zenAfterSeconds` in `web/config.json`.
+tap the record or track title to see Up Next and recently played tracks. While music plays,
+the controls fade to a faint outline after 7 seconds without input and a large **StandBy**
+desk clock appears over the NYC sky (zen mode); move the mouse, tap or press a key to bring
+the corner clock and controls back. The delay is `zenAfterSeconds` in `web/config.json`.
+When the background crossfades into a new NYC scene, a brief **"Drifting to…"** postcard
+pill announces it. Live Manhattan weather (°C) comes from Open-Meteo, stays hidden cleanly
+when offline, and can be turned off completely by setting `"weather": false` in
+`web/config.json`.
 
 - **iPhone/iPad:** iOS doesn't let web pages set the volume, so tracks change with a short
   gap instead of a crossfade (mute still works). Playback continues with the screen locked.
