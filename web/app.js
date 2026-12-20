@@ -29,6 +29,17 @@ const ui = {
   linerFav: $("liner-fav"), linerFavLabel: $("liner-fav-label"),
   linerList: $("liner-list"), linerEmpty: $("liner-empty"),
   tabUpnext: $("tab-upnext"), tabRecent: $("tab-recent"),
+  ambientBtn: $("ambient-btn"), ambientCount: $("ambient-count"),
+  ambientDialog: $("ambient-dialog"), ambientSource: $("ambient-source"),
+  ambientClear: $("ambient-clear"), ambientSliders: $("ambient-sliders"),
+  timerBtn: $("timer-btn"), timerDialog: $("timer-dialog"),
+  fabWrap: $("fab-wrap"), timerReadout: $("timer-readout"),
+  tabFocus: $("tab-focus"), tabSleep: $("tab-sleep"),
+  panelFocus: $("panel-focus"), panelSleep: $("panel-sleep"),
+  focusClock: $("focus-clock"), focusPhase: $("focus-phase"),
+  focusToggle: $("focus-toggle"), focusReset: $("focus-reset"),
+  sleepClock: $("sleep-clock"), sleepPhase: $("sleep-phase"),
+  sleepToggle: $("sleep-toggle"),
 };
 
 const store = {
@@ -272,7 +283,7 @@ const favorites = new Set(Array.isArray(store.get("favorites", [])) ? store.get(
 let current = null;
 let playing = false;
 
-const isModalOpen = () => ui.picker.open || ui.liner.open;
+const isModalOpen = () => ui.picker.open || ui.liner.open || ui.ambientDialog.open || ui.timerDialog.open;
 
 function favoriteTracks() {
   return albums.flatMap((a) => a.tracks).filter((t) => favorites.has(t.src));
@@ -322,6 +333,7 @@ function ensureQueue(min = 4) {
 // ----------------------------------------------------------------- volume ---
 
 let muted = store.get("muted", false);
+let sleepScale = 1; // 1 -> 0 during the final 2 minutes of a sleep timer
 
 const decks = canFade ? [new Audio(), new Audio()] : [new Audio()];
 decks.forEach((d) => { d.preload = "auto"; d.level = 1; });
@@ -331,13 +343,14 @@ const fadeTimers = new Map();
 
 function applyVolume(d) {
   d.muted = muted;
-  if (canFade) d.volume = Math.max(0, Math.min(1, d.level));
+  if (canFade) d.volume = Math.max(0, Math.min(1, d.level * sleepScale));
 }
 
 function toggleMute() {
   muted = !muted;
   store.set("muted", muted);
   decks.forEach(applyVolume);
+  syncAmbientAll();
   renderMute();
   toast(muted ? "Muted" : "Unmuted");
 }
@@ -667,12 +680,14 @@ const togglePlay = () => (playing ? pause() : play());
 
 function setPlaying(on) {
   playing = on;
+  if (!on) ambientAudition = false;
   document.body.classList.toggle("paused", !on);
   ui.play.classList.toggle("playing", on);
   ui.play.setAttribute("aria-label", on ? "Pause" : "Play");
   updateTonearm();
   if (on) startHaloLoop();
   else stopHaloLoop();
+  syncAmbientAll();
   if ("mediaSession" in navigator) navigator.mediaSession.playbackState = on ? "playing" : "paused";
   wake();
 }
@@ -1553,6 +1568,7 @@ ui.videoToggle.addEventListener("click", toggleVideo);
 // Don't spend battery or data on a video nobody can see.
 document.addEventListener("visibilitychange", () => {
   applyVideo();
+  syncWakeLock();
   if (!document.hidden && (!nycWeather || Date.now() - nycWeather.fetchedAt >= WEATHER_REFRESH_MS)) {
     fetchNycWeather();
   }
@@ -1631,6 +1647,513 @@ tickClock();
 setInterval(tickClock, 10_000);
 setInterval(fetchNycWeather, WEATHER_REFRESH_MS);
 
+// ------------------------------------------------------------ ambient mixer ---
+
+const AMBIENT_LAYERS = [
+  { id: "rain",  label: "Rain",          gain: 0.55, icon: '<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>' },
+  { id: "vinyl", label: "Vinyl Crackle", gain: 0.45, icon: '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.2"/>' },
+  { id: "city",  label: "NYC Hum",       gain: 0.50, icon: '<path d="M4 21V9l5-3v15H4zm7 0V3l5 3v15h-5zm7 0v-9l2-1v10h-2z"/>' },
+  { id: "cafe",  label: "Café",          gain: 0.55, icon: '<path d="M18 8h1a4 4 0 0 1 0 8h-1v1a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8h14zm0 6h1a2 2 0 0 0 0-4h-1v4zM6 2h2v3H6V2zm5 0h2v3h-2V2z"/>' },
+];
+
+const AMBIENT_PRESETS = {
+  rainy: { label: "Rainy Night", levels: { rain: 65, vinyl: 25, city: 20, cafe: 0 } },
+  cafe:  { label: "Coffee Shop", levels: { rain: 20, vinyl: 15, city: 0, cafe: 60 } },
+  city:  { label: "NYC Late",    levels: { rain: 0, vinyl: 20, city: 55, cafe: 15 } },
+};
+
+const savedAmbient = store.get("ambient", {});
+const ambientLevels = Object.fromEntries(
+  AMBIENT_LAYERS.map((l) => [l.id, Math.max(0, Math.min(100, Number(savedAmbient?.[l.id]) || 0))]),
+);
+const ambientFiles = new Map();     // id -> "/ambient/<file>"
+const ambientBuffers = new Map();   // id -> AudioBuffer (real loop or synth fallback)
+const ambientLoading = new Map();   // id -> Promise<AudioBuffer | null>
+const ambientNodes = new Map();     // id -> { src, gain, stopTimer }
+let ambientMaster = null;
+let ambientAudition = false;        // lets user preview sliders while paused; resets on pause()
+
+async function loadAmbientFiles() {
+  try {
+    const items = await listDir("/ambient/");
+    items.filter((f) => !f.is_dir && AUDIO_EXT.test(f.name)).forEach((f) => {
+      const slug = f.name.replace(AUDIO_EXT, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      if (!ambientFiles.has(slug)) ambientFiles.set(slug, f.path);
+    });
+  } catch { /* /ambient/ not served yet; falls back to synth loops */ }
+  const count = AMBIENT_LAYERS.filter((l) => ambientFiles.has(l.id)).length;
+  ui.ambientSource.textContent = count
+    ? `Seamless Pi loops (${count}/${AMBIENT_LAYERS.length} layers)`
+    : "Synthesized ambient layers (offline-ready)";
+}
+
+/** Synthesize a clean, seamless 4-second AudioBuffer fallback if a layer has no file on the Pi. */
+function buildSynthAmbientBuffer(ctx, id) {
+  const sr = ctx.sampleRate;
+  const len = sr * 4;
+  const buf = ctx.createBuffer(2, len, sr);
+  for (let ch = 0; ch < 2; ch++) {
+    const out = buf.getChannelData(ch);
+    let b0 = 0, b1 = 0, b2 = 0, brown = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      if (id === "city") {
+        brown = (brown + 0.025 * w) / 1.025;
+        out[i] = brown * 1.8;
+      } else if (id === "vinyl") {
+        b0 = 0.99 * b0 + w * 0.015;
+        const pop = Math.random() < 0.00055 ? (Math.random() * 2 - 1) * 0.42 : 0;
+        out[i] = b0 * 0.32 + pop;
+      } else if (id === "cafe") {
+        b0 = 0.996 * b0 + w * 0.04;
+        b1 = 0.95 * b1 + w * 0.06;
+        const swell = 0.72 + 0.28 * Math.sin((i / len) * Math.PI * 4 + ch * 1.7);
+        out[i] = (b0 * 0.55 + b1 * 0.35) * swell;
+      } else {
+        // Rain: soft pink-ish hiss with gentle shimmer
+        b0 = 0.997 * b0 + w * 0.029;
+        b1 = 0.985 * b1 + w * 0.032;
+        b2 = 0.950 * b2 + w * 0.048;
+        out[i] = (b0 + b1 + b2 + w * 0.06) * 0.45;
+      }
+    }
+    // Crossfade the final 0.2s into the first 0.2s so the 4s synth buffer loops seamlessly.
+    const xf = Math.floor(sr * 0.2);
+    for (let i = 0; i < xf; i++) {
+      const t = i / xf;
+      out[i] = out[i] * t + out[len - xf + i] * (1 - t);
+    }
+  }
+  return buf;
+}
+
+async function getAmbientBuffer(ctx, id) {
+  if (ambientBuffers.has(id)) return ambientBuffers.get(id);
+  if (ambientLoading.has(id)) return ambientLoading.get(id);
+  const p = (async () => {
+    const url = ambientFiles.get(id);
+    if (url) {
+      try {
+        const res = await fetch(url);
+        if (res.ok) {
+          const arr = await res.arrayBuffer();
+          const decoded = await ctx.decodeAudioData(arr);
+          ambientBuffers.set(id, decoded);
+          return decoded;
+        }
+      } catch { /* fall back to synth */ }
+    }
+    const synth = buildSynthAmbientBuffer(ctx, id);
+    ambientBuffers.set(id, synth);
+    return synth;
+  })().finally(() => ambientLoading.delete(id));
+  ambientLoading.set(id, p);
+  return p;
+}
+
+function ensureAmbientMaster(ctx) {
+  if (ambientMaster) return ambientMaster;
+  ambientMaster = ctx.createGain();
+  ambientMaster.gain.value = muted ? 0 : sleepScale;
+  ambientMaster.connect(ctx.destination);
+  return ambientMaster;
+}
+
+function stopAmbientLayer(id) {
+  const node = ambientNodes.get(id);
+  if (!node) return;
+  ambientNodes.delete(id);
+  clearTimeout(node.stopTimer);
+  try {
+    const ctx = audioCtx;
+    if (ctx) {
+      const now = ctx.currentTime;
+      node.gain.gain.cancelScheduledValues(now);
+      node.gain.gain.setValueAtTime(node.gain.gain.value, now);
+      node.gain.gain.linearRampToValueAtTime(0, now + 0.18);
+      node.stopTimer = setTimeout(() => {
+        try { node.src.stop(); node.src.disconnect(); node.gain.disconnect(); } catch {}
+      }, 210);
+      return;
+    }
+  } catch {}
+  try { node.src.stop(); node.src.disconnect(); node.gain.disconnect(); } catch {}
+}
+
+async function syncAmbientLayer(id) {
+  const layer = AMBIENT_LAYERS.find((l) => l.id === id);
+  if (!layer) return;
+  const pct = ambientLevels[id] || 0;
+  const shouldPlay = pct > 0 && !muted && (playing || ambientAudition);
+  if (!shouldPlay) {
+    stopAmbientLayer(id);
+    return;
+  }
+  const ctx = ensureAudioCtx();
+  if (!ctx) return;
+  const master = ensureAmbientMaster(ctx);
+  const targetGain = (pct / 100) * layer.gain;
+  const existing = ambientNodes.get(id);
+  if (existing) {
+    const now = ctx.currentTime;
+    existing.gain.gain.cancelScheduledValues(now);
+    existing.gain.gain.setValueAtTime(existing.gain.gain.value, now);
+    existing.gain.gain.linearRampToValueAtTime(targetGain, now + 0.12);
+    return;
+  }
+  const buf = await getAmbientBuffer(ctx, id);
+  // Re-check after async decode in case the user paused, muted, or zeroed the slider.
+  const latestPct = ambientLevels[id] || 0;
+  if (!buf || latestPct <= 0 || muted || !(playing || ambientAudition) || ambientNodes.has(id)) return;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  const gain = ctx.createGain();
+  const now = ctx.currentTime;
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime((latestPct / 100) * layer.gain, now + 0.25);
+  src.connect(gain);
+  gain.connect(master);
+  src.start(0);
+  ambientNodes.set(id, { src, gain, stopTimer: null });
+}
+
+function syncAmbientAll() {
+  if (ambientMaster && audioCtx) {
+    const now = audioCtx.currentTime;
+    const target = muted ? 0 : sleepScale;
+    ambientMaster.gain.cancelScheduledValues(now);
+    ambientMaster.gain.setValueAtTime(ambientMaster.gain.value, now);
+    ambientMaster.gain.linearRampToValueAtTime(target, now + 0.15);
+  }
+  AMBIENT_LAYERS.forEach((l) => syncAmbientLayer(l.id));
+}
+
+function renderAmbientUI() {
+  const activeCount = AMBIENT_LAYERS.filter((l) => (ambientLevels[l.id] || 0) > 0).length;
+  ui.ambientBtn.classList.toggle("active", activeCount > 0);
+  ui.ambientCount.textContent = String(activeCount);
+  ui.ambientCount.hidden = activeCount === 0;
+  ui.ambientClear.disabled = activeCount === 0;
+
+  AMBIENT_LAYERS.forEach((l) => {
+    const v = ambientLevels[l.id] || 0;
+    const row = ui.ambientSliders.querySelector(`[data-amb="${l.id}"]`);
+    if (!row) return;
+    const wrap = row.querySelector(".amb-slider-wrap");
+    const input = row.querySelector("input");
+    const pct = row.querySelector(".amb-pct");
+    wrap.style.setProperty("--v", String(v));
+    if (v <= 0) wrap.dataset.at = "start";
+    else if (v >= 100) wrap.dataset.at = "end";
+    else delete wrap.dataset.at;
+    if (Number(input.value) !== v) input.value = String(v);
+    pct.textContent = `${v}%`;
+  });
+
+  ui.ambientDialog.querySelectorAll("[data-preset]").forEach((btn) => {
+    const preset = AMBIENT_PRESETS[btn.dataset.preset];
+    const match = preset && AMBIENT_LAYERS.every((l) => (ambientLevels[l.id] || 0) === (preset.levels[l.id] || 0));
+    btn.classList.toggle("active", Boolean(match));
+  });
+}
+
+function setAmbientLevel(id, val, { audition = true } = {}) {
+  ambientLevels[id] = Math.max(0, Math.min(100, Math.round(Number(val) || 0)));
+  store.set("ambient", ambientLevels);
+  if (audition && ambientLevels[id] > 0 && !playing) ambientAudition = true;
+  if (AMBIENT_LAYERS.every((l) => ambientLevels[l.id] === 0)) ambientAudition = false;
+  renderAmbientUI();
+  syncAmbientLayer(id);
+}
+
+function applyAmbientPreset(key) {
+  const preset = AMBIENT_PRESETS[key];
+  if (!preset) return;
+  if (!playing) ambientAudition = true;
+  AMBIENT_LAYERS.forEach((l) => { ambientLevels[l.id] = preset.levels[l.id] || 0; });
+  store.set("ambient", ambientLevels);
+  renderAmbientUI();
+  syncAmbientAll();
+  toast(preset.label);
+}
+
+function clearAmbient() {
+  ambientAudition = false;
+  AMBIENT_LAYERS.forEach((l) => { ambientLevels[l.id] = 0; });
+  store.set("ambient", ambientLevels);
+  renderAmbientUI();
+  syncAmbientAll();
+}
+
+function buildAmbientSliders() {
+  ui.ambientSliders.replaceChildren(...AMBIENT_LAYERS.map((l) => {
+    const row = document.createElement("div");
+    row.className = "amb-row";
+    row.dataset.amb = l.id;
+    row.innerHTML = `
+      <div class="amb-row-head">
+        <span class="amb-name"><svg class="amb-ico" viewBox="0 0 24 24" aria-hidden="true">${l.icon}</svg>${l.label}</span>
+        <span class="amb-pct">0%</span>
+      </div>
+      <div class="amb-slider-wrap" data-at="start" style="--v: 0">
+        <div class="amb-fill" aria-hidden="true"></div>
+        <div class="amb-knob" aria-hidden="true"></div>
+        <div class="amb-rest" aria-hidden="true"></div>
+        <input class="amb-range" type="range" min="0" max="100" step="1" value="0" aria-label="${l.label} level">
+      </div>`;
+    const input = row.querySelector("input");
+    input.addEventListener("input", () => setAmbientLevel(l.id, input.value));
+    return row;
+  }));
+  renderAmbientUI();
+}
+
+function openAmbient() {
+  if (ui.ambientDialog.open) { ui.ambientDialog.close(); return; }
+  ui.ambientDialog.showModal();
+  ui.ambientBtn.setAttribute("aria-expanded", "true");
+  wake();
+}
+ui.ambientBtn.addEventListener("click", openAmbient);
+ui.ambientClear.addEventListener("click", clearAmbient);
+ui.ambientDialog.querySelectorAll("[data-preset]").forEach((btn) => {
+  btn.addEventListener("click", () => applyAmbientPreset(btn.dataset.preset));
+});
+ui.ambientDialog.addEventListener("close", () => {
+  ui.ambientBtn.setAttribute("aria-expanded", "false");
+  wake();
+});
+ui.ambientDialog.addEventListener("click", (e) => { if (e.target === ui.ambientDialog) ui.ambientDialog.close(); });
+
+// ------------------------------------------------------- focus & sleep timer ---
+
+const SLEEP_FADE_S = 120;
+let timerTab = "focus";
+let focusMinutes = 25;
+let focusIsBreak = false;
+let focusTotalS = focusMinutes * 60;
+let focusLeftS = focusTotalS;
+let focusRunning = false;
+
+let sleepMinutes = 30;
+let sleepTotalS = sleepMinutes * 60;
+let sleepLeftS = sleepTotalS;
+let sleepRunning = false;
+
+let timerInterval = null;
+let wakeLock = null;
+
+async function syncWakeLock() {
+  if (!("wakeLock" in navigator)) return;
+  if (focusRunning && !document.hidden) {
+    if (!wakeLock) {
+      try {
+        wakeLock = await navigator.wakeLock.request("screen");
+        wakeLock.addEventListener("release", () => { wakeLock = null; });
+      } catch { wakeLock = null; }
+    }
+  } else if (wakeLock) {
+    try { await wakeLock.release(); } catch {}
+    wakeLock = null;
+  }
+}
+
+/** Warm two-tone harmonic chime on Focus completion (respects mute, never touches <audio>). */
+function playFocusChime() {
+  if (muted) return;
+  const ctx = ensureAudioCtx();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    [528, 792].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + i * 0.14);
+      gain.gain.setValueAtTime(0.0001, now + i * 0.14);
+      gain.gain.linearRampToValueAtTime(0.14 / (i + 1), now + i * 0.14 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.14 + 1.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.14);
+      osc.stop(now + i * 0.14 + 1.4);
+    });
+  } catch {}
+}
+
+function setSleepVisuals(dim, scale) {
+  sleepScale = scale;
+  document.documentElement.style.setProperty("--sleep-dim", dim.toFixed(3));
+  decks.forEach(applyVolume);
+  syncAmbientAll();
+}
+
+function renderTimerUI() {
+  ui.focusClock.textContent = fmt(focusLeftS);
+  ui.focusPhase.textContent = focusRunning
+    ? (focusIsBreak ? "Short break in progress" : "Focus session active")
+    : (focusIsBreak ? "Short break" : "Focus session");
+  ui.focusToggle.textContent = focusRunning ? "Pause" : (focusLeftS < focusTotalS ? "Resume" : (focusIsBreak ? "Start Break" : "Start Focus"));
+  ui.focusReset.disabled = !focusRunning && focusLeftS === focusTotalS;
+
+  ui.sleepClock.textContent = fmt(sleepLeftS);
+  ui.sleepPhase.textContent = sleepRunning
+    ? (sleepLeftS <= Math.min(SLEEP_FADE_S, sleepTotalS * 0.25) ? "Gently fading out…" : "Fades audio & dims scene in final 2m")
+    : "Fades audio & dims scene in final 2m";
+  ui.sleepToggle.textContent = sleepRunning ? "Cancel Sleep" : "Start Sleep";
+
+  const focusActive = focusRunning || focusLeftS < focusTotalS;
+  const anyActive = focusRunning || sleepRunning;
+  ui.timerBtn.classList.toggle("active", anyActive);
+
+  if (focusActive) {
+    const pct = Math.max(0, Math.min(100, ((focusTotalS - focusLeftS) / Math.max(1, focusTotalS)) * 100));
+    ui.fabWrap.classList.add("ring-on");
+    ui.fabWrap.style.setProperty("--ring-offset", (100 - pct).toFixed(2));
+    ui.timerReadout.textContent = focusIsBreak ? `Break ${fmt(focusLeftS)}` : fmt(focusLeftS);
+    ui.timerReadout.hidden = false;
+  } else if (sleepRunning) {
+    const pct = Math.max(0, Math.min(100, ((sleepTotalS - sleepLeftS) / Math.max(1, sleepTotalS)) * 100));
+    ui.fabWrap.classList.add("ring-on");
+    ui.fabWrap.style.setProperty("--ring-offset", (100 - pct).toFixed(2));
+    ui.timerReadout.textContent = `☾ ${fmt(sleepLeftS)}`;
+    ui.timerReadout.hidden = false;
+  } else {
+    ui.fabWrap.classList.remove("ring-on");
+    ui.fabWrap.style.setProperty("--ring-offset", "100");
+    ui.timerReadout.hidden = true;
+  }
+}
+
+function ensureTimerTick() {
+  if (!focusRunning && !sleepRunning) {
+    clearInterval(timerInterval);
+    timerInterval = null;
+    return;
+  }
+  if (timerInterval) return;
+  timerInterval = setInterval(() => {
+    if (focusRunning) {
+      focusLeftS = Math.max(0, focusLeftS - 1);
+      if (focusLeftS === 0) {
+        focusRunning = false;
+        playFocusChime();
+        const wasBreak = focusIsBreak;
+        toast(wasBreak ? "Break complete · Ready to focus" : "Focus complete · Time for a 5m break", 4000);
+        focusIsBreak = !wasBreak;
+        focusMinutes = focusIsBreak ? 5 : 25;
+        focusTotalS = focusMinutes * 60;
+        focusLeftS = focusTotalS;
+        syncWakeLock();
+      }
+    }
+    if (sleepRunning) {
+      sleepLeftS = Math.max(0, sleepLeftS - 1);
+      const fadeS = Math.min(SLEEP_FADE_S, sleepTotalS * 0.25);
+      if (sleepLeftS === 0) {
+        sleepRunning = false;
+        pause();
+        setSleepVisuals(0, 1);
+        sleepLeftS = sleepTotalS;
+        toast("Sleep timer finished", 3000);
+      } else if (sleepLeftS <= fadeS) {
+        const ratio = sleepLeftS / Math.max(1, fadeS);
+        setSleepVisuals((1 - ratio) * 0.78, ratio * ratio);
+      }
+    }
+    renderTimerUI();
+    ensureTimerTick();
+  }, 1000);
+}
+
+function setTimerTab(tab) {
+  timerTab = tab;
+  ui.tabFocus.classList.toggle("active", tab === "focus");
+  ui.tabFocus.setAttribute("aria-selected", String(tab === "focus"));
+  ui.tabSleep.classList.toggle("active", tab === "sleep");
+  ui.tabSleep.setAttribute("aria-selected", String(tab === "sleep"));
+  ui.panelFocus.hidden = tab !== "focus";
+  ui.panelSleep.hidden = tab !== "sleep";
+}
+
+function openTimer() {
+  if (ui.timerDialog.open) { ui.timerDialog.close(); return; }
+  renderTimerUI();
+  ui.timerDialog.showModal();
+  ui.timerBtn.setAttribute("aria-expanded", "true");
+  wake();
+}
+
+ui.timerBtn.addEventListener("click", openTimer);
+ui.timerReadout.addEventListener("click", openTimer);
+ui.tabFocus.addEventListener("click", () => setTimerTab("focus"));
+ui.tabSleep.addEventListener("click", () => setTimerTab("sleep"));
+
+ui.timerDialog.querySelectorAll("[data-focus-min]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    focusRunning = false;
+    focusMinutes = Number(btn.dataset.focusMin) || 25;
+    focusIsBreak = btn.dataset.break === "true";
+    focusTotalS = focusMinutes * 60;
+    focusLeftS = focusTotalS;
+    ui.timerDialog.querySelectorAll("[data-focus-min]").forEach((b) => b.classList.toggle("active", b === btn));
+    ensureTimerTick();
+    syncWakeLock();
+    renderTimerUI();
+  });
+});
+
+ui.focusToggle.addEventListener("click", () => {
+  focusRunning = !focusRunning;
+  if (focusRunning && !playing && albums.length) play();
+  ensureTimerTick();
+  syncWakeLock();
+  renderTimerUI();
+});
+
+ui.focusReset.addEventListener("click", () => {
+  focusRunning = false;
+  focusLeftS = focusTotalS;
+  ensureTimerTick();
+  syncWakeLock();
+  renderTimerUI();
+});
+
+ui.timerDialog.querySelectorAll("[data-sleep-min]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    sleepMinutes = Number(btn.dataset.sleepMin) || 30;
+    sleepTotalS = sleepMinutes * 60;
+    sleepLeftS = sleepTotalS;
+    ui.timerDialog.querySelectorAll("[data-sleep-min]").forEach((b) => b.classList.toggle("active", b === btn));
+    if (sleepRunning) setSleepVisuals(0, 1);
+    renderTimerUI();
+  });
+});
+
+ui.sleepToggle.addEventListener("click", () => {
+  if (sleepRunning) {
+    sleepRunning = false;
+    sleepLeftS = sleepTotalS;
+    setSleepVisuals(0, 1);
+    toast("Sleep timer cancelled");
+  } else {
+    sleepRunning = true;
+    sleepTotalS = sleepMinutes * 60;
+    sleepLeftS = sleepTotalS;
+    if (!playing && albums.length) play();
+    toast(`Sleep timer · ${sleepMinutes}m`);
+  }
+  ensureTimerTick();
+  renderTimerUI();
+});
+
+ui.timerDialog.addEventListener("close", () => {
+  ui.timerBtn.setAttribute("aria-expanded", "false");
+  wake();
+});
+ui.timerDialog.addEventListener("click", (e) => { if (e.target === ui.timerDialog) ui.timerDialog.close(); });
+
 // ------------------------------------------------------------------- toast ---
 
 let toastTimer;
@@ -1648,7 +2171,7 @@ function showShortcuts() {
   const frag = document.createDocumentFragment();
   const keys = [
     ["Space", "play"], ["N", "next"], ["←", "prev"], ["S", "station"], ["L", "favorite"], ["Q", "queue"],
-    ["M", "mute"], ["X", "vinyl sfx"], ["V", "video"], ["F", "fullscreen"], ["Z", "soften"],
+    ["A", "ambient"], ["T", "timer"], ["M", "mute"], ["X", "vinyl sfx"], ["V", "video"], ["F", "fullscreen"], ["Z", "soften"],
   ];
   keys.forEach(([k, label], i) => {
     const kbd = document.createElement("kbd");
@@ -1689,6 +2212,8 @@ document.addEventListener("keydown", (e) => {
     s: cycleStation,
     l: () => toggleFavorite(),
     q: openLiner,
+    a: openAmbient,
+    t: openTimer,
     m: toggleMute,
     x: toggleSfx,
     v: toggleVideo,
@@ -1717,6 +2242,8 @@ if ("mediaSession" in navigator) {
 async function boot() {
   renderMute();
   renderSfxToggle();
+  buildAmbientSliders();
+  renderTimerUI();
   applyTonalScheme(hexToSeed(config.defaultColor));
   drawProgress(0);
   try {
@@ -1724,6 +2251,7 @@ async function boot() {
       fetch("/config.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
       loadLibrary(),
       loadScenes(),
+      loadAmbientFiles(),
     ]);
     config = { ...config, ...cfg };
     albums = lib;

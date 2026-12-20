@@ -1,5 +1,5 @@
 // Caches the app shell only. Music and video are never touched here.
-const CACHE = "lofi-shell-v14";
+const CACHE = "lofi-shell-v15";
 const SHELL = [
   "/", "/index.html", "/styles.css", "/app.js", "/manifest.webmanifest", "/config.json",
   "/fonts/roboto-flex-latin.woff2", "/fonts/roboto-flex-latin-ext.woff2",
@@ -22,7 +22,7 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
-  if (url.pathname.startsWith("/music/") || url.pathname.startsWith("/video/")) return;
+  if (url.pathname.startsWith("/music/") || url.pathname.startsWith("/video/") || url.pathname.startsWith("/ambient/")) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {
