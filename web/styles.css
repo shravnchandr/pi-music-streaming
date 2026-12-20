@@ -218,6 +218,60 @@ body.hud-soft .standby-clock {
 }
 .standby-meta[hidden] { display: none; }
 
+.standby-timer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+  min-width: 11.5rem;
+  padding: 0.48rem 1rem 0.56rem;
+  border-radius: 18px;
+  background: rgba(14, 12, 18, 0.54);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+}
+.standby-timer[hidden] { display: none; }
+.standby-timer-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.48rem;
+}
+.standby-timer-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--hero-sub);
+  flex: none;
+}
+.standby-timer-label {
+  font-size: 0.78rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.78);
+}
+.standby-timer-time {
+  font-size: 1.08rem;
+  font-weight: 840;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: var(--hero-sub);
+}
+.standby-timer-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+.standby-timer-fill {
+  height: 100%;
+  width: calc(var(--ring-pct, 0) * 1%);
+  border-radius: 999px;
+  background: var(--hero-sub);
+}
+
 button {
   font: inherit;
   color: inherit;
@@ -1483,6 +1537,8 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   .standby-clock { top: 38%; }
   .standby-time { font-size: clamp(4.2rem, 23vw, 6.2rem); }
   .standby-meta { font-size: 0.78rem; padding: 0.3rem 0.8rem; }
+  .standby-timer { min-width: 10rem; padding: 0.4rem 0.85rem 0.48rem; }
+  .standby-timer-time { font-size: 0.98rem; }
   .xfade-pill { display: none; }
   .liner-vinyl { width: 78px; height: 78px; }
 

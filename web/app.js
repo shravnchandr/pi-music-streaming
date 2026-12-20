@@ -15,6 +15,7 @@ const ui = {
   stationList: $("station-list"), sceneH: $("scene-h"), sceneList: $("scene-list"),
   sfxToggle: $("sfx-toggle"), weatherBadge: $("weather-badge"), sceneBadge: $("scene-badge"),
   standby: $("standby"), standbyTime: $("standby-time"), standbyMeta: $("standby-meta"),
+  standbyTimer: $("standby-timer"), standbyTimerLabel: $("standby-timer-label"), standbyTimerTime: $("standby-timer-time"),
   postcard: $("postcard"), postcardScene: $("postcard-scene"),
   xfadePill: $("xfade-pill"), xfadeSvg: $("xfade-svg"), xfadePath: $("xfade-path"), xfadeLabel: $("xfade-label"),
   vinylStage: $("vinyl-stage"), vinylGlow: $("vinyl-glow"), vinylDrag: $("vinyl-drag"), vinylSpring: $("vinyl-spring"),
@@ -2034,19 +2035,27 @@ function renderTimerUI() {
     ui.fabWrap.classList.add("ring-on");
     ui.timerReadout.textContent = focusIsBreak ? `Break ${fmt(focusLeftS)}` : fmt(focusLeftS);
     ui.timerReadout.hidden = false;
+    ui.standbyTimerLabel.textContent = focusIsBreak ? "Break" : (focusRunning ? "Focus" : "Focus · Paused");
+    ui.standbyTimerTime.textContent = sleepRunning ? `${fmt(focusLeftS)}  ·  ☾ ${fmt(sleepLeftS)}` : fmt(focusLeftS);
+    ui.standbyTimer.hidden = false;
   } else if (sleepRunning) {
     const pct = Math.max(0, Math.min(100, ((sleepTotalS - sleepLeftS) / Math.max(1, sleepTotalS)) * 100));
     nextPct = (Math.round(pct * 2) / 2).toFixed(1);
     ui.fabWrap.classList.add("ring-on");
     ui.timerReadout.textContent = `☾ ${fmt(sleepLeftS)}`;
     ui.timerReadout.hidden = false;
+    ui.standbyTimerLabel.textContent = "Sleep";
+    ui.standbyTimerTime.textContent = `☾ ${fmt(sleepLeftS)}`;
+    ui.standbyTimer.hidden = false;
   } else {
     ui.fabWrap.classList.remove("ring-on");
     ui.timerReadout.hidden = true;
+    ui.standbyTimer.hidden = true;
   }
   if (nextPct !== lastRingPct) {
     lastRingPct = nextPct;
     ui.fabWrap.style.setProperty("--ring-pct", nextPct);
+    ui.standbyTimer.style.setProperty("--ring-pct", nextPct);
   }
 }
 
