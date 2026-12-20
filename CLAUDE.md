@@ -38,7 +38,7 @@ Mac                                         Pi (Raspberry Pi OS trixie, arm64)
 | `web/fonts/` | Roboto Flex (variable, latin + latin-ext woff2), self-hosted so the app never calls Google. Declared with `@font-face` at the top of styles.css |
 | `web/config.json` | `defaultColor`, `zenAfterSeconds`, `weather` (`false` disables Open-Meteo), `albums.<name>.color` (fallback seed when an album has no art) & optional `moods` (tags for Auto NYC Mood), `scenes.<slug>` (short labels) |
 | `web/sw.js` | Service worker. Caches the app shell (including the fonts) only, network first. Never touches `/music/`, `/video/` or `/ambient/` |
-| `web/manifest.webmanifest`, `web/icons/` | PWA install. Icons come from `scripts/make-icons.py` (pure Python) |
+| `web/manifest.webmanifest`, `web/icons/` | PWA install. Icons (a vinyl record with a tonearm on a night gradient) come from `scripts/make-icons.py` (pure Python, about 10 s) |
 | `config/Caddyfile` | One origin. `file_server browse` returns JSON listings when sent `Accept: application/json` |
 | `install.sh` | One-time Pi setup as root: installs Caddy, creates `/srv/lofi/*`, installs the Caddyfile |
 | `deploy.sh` | `--setup` runs install.sh over SSH. `--media` syncs music, art and video. Always syncs `web/` |
