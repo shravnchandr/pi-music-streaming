@@ -161,6 +161,9 @@
           <input id="seek" class="prog-range" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek" disabled>
         </div>
         <span id="duration" class="prog-time">00:00</span>
+        <button id="repeat-badge" class="repeat-badge" type="button" hidden aria-label="Repeat one active (press to turn off)" title="Repeat one active (R to turn off)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z"/></svg>
+        </button>
       </div>
     </section>
   </main>
@@ -211,13 +214,23 @@
             </button>
           </div>
           <p id="liner-artist" class="liner-artist">&nbsp;</p>
-          <span id="liner-album" class="liner-album" hidden></span>
+          <button id="liner-album" class="liner-album" type="button" hidden title="Play this album station"></button>
         </div>
       </div>
 
       <div class="liner-tabs" role="tablist" aria-label="Track queue">
         <button id="tab-upnext" class="active" type="button" role="tab" aria-selected="true" data-tab="upnext">Up Next</button>
         <button id="tab-recent" type="button" role="tab" aria-selected="false" data-tab="recent">Recent</button>
+      </div>
+      <div class="liner-queue-bar">
+        <button id="liner-repeat" class="chip-btn liner-tool-chip" type="button" aria-pressed="false" title="Loop current track (R)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z"/></svg>
+          <span>Repeat one</span>
+        </button>
+        <button id="liner-reshuffle" class="chip-btn liner-tool-chip" type="button" title="Reshuffle Up Next queue">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
+          <span>Reshuffle</span>
+        </button>
       </div>
       <ul id="liner-list" class="list liner-list"></ul>
       <p id="liner-empty" class="liner-empty" hidden></p>
@@ -240,6 +253,7 @@
       </div>
 
       <div class="preset-row" role="group" aria-label="Ambient presets">
+        <button class="preset-chip" type="button" data-preset="nyc">NYC Live</button>
         <button class="preset-chip" type="button" data-preset="rainy">Rainy Night</button>
         <button class="preset-chip" type="button" data-preset="cafe">Coffee Shop</button>
         <button class="preset-chip" type="button" data-preset="city">NYC Late</button>
@@ -263,6 +277,9 @@
         <div class="timer-hero">
           <span id="focus-clock" class="timer-digits">25:00</span>
           <span id="focus-phase" class="timer-phase">Focus session</span>
+          <div id="focus-dots" class="focus-dots" aria-label="Completed focus sessions">
+            <span></span><span></span><span></span><span></span>
+          </div>
         </div>
         <div class="preset-row" role="group" aria-label="Focus duration">
           <button class="preset-chip" type="button" data-focus-min="15">15m</button>
@@ -273,8 +290,13 @@
         </div>
         <div class="timer-actions">
           <button id="focus-toggle" class="m3-filled-btn" type="button">Start Focus</button>
+          <button id="focus-extend" class="m3-tonal-btn" type="button" hidden>+5m</button>
           <button id="focus-reset" class="m3-tonal-btn" type="button" disabled>Reset</button>
         </div>
+        <button id="focus-pause-break" class="pref-row timer-pref" type="button" role="switch" aria-checked="false">
+          <span>Pause music on break</span>
+          <span class="m3-switch" aria-hidden="true"><span></span></span>
+        </button>
       </div>
 
       <div id="panel-sleep" class="timer-panel" hidden>
@@ -290,6 +312,7 @@
         </div>
         <div class="timer-actions">
           <button id="sleep-toggle" class="m3-filled-btn" type="button">Start Sleep</button>
+          <button id="sleep-extend" class="m3-tonal-btn" type="button" hidden>+5m</button>
         </div>
       </div>
     </div>
@@ -309,6 +332,7 @@
             <div><dt><kbd>Space</kbd></dt><dd>Play / pause</dd></div>
             <div><dt><kbd>N</kbd> <kbd>→</kbd></dt><dd>Next track</dd></div>
             <div><dt><kbd>P</kbd> <kbd>←</kbd></dt><dd>Previous / restart</dd></div>
+            <div><dt><kbd>R</kbd></dt><dd>Repeat one track</dd></div>
             <div><dt><kbd>M</kbd></dt><dd>Mute audio</dd></div>
           </dl>
         </section>

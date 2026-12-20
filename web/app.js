@@ -24,11 +24,13 @@ const ui = {
   now: $("now"), cover: $("cover"), title: $("title"), favBtn: $("fav-btn"), artist: $("artist"),
   prev: $("prev"), play: $("play"), next: $("next"),
   seek: $("seek"), progTrack: $("prog-track"), elapsed: $("elapsed"), duration: $("duration"),
+  repeatBadge: $("repeat-badge"),
   mute: $("mute"), status: $("status"), videoToggle: $("video-toggle"),
   clock: $("clock"), toast: $("toast"),
   liner: $("liner"), linerArt: $("liner-art"), linerTitle: $("liner-title"),
   linerArtist: $("liner-artist"), linerAlbum: $("liner-album"),
   linerFav: $("liner-fav"), linerFavLabel: $("liner-fav-label"),
+  linerRepeat: $("liner-repeat"), linerReshuffle: $("liner-reshuffle"),
   linerList: $("liner-list"), linerEmpty: $("liner-empty"),
   tabUpnext: $("tab-upnext"), tabRecent: $("tab-recent"),
   ambientBtn: $("ambient-btn"), ambientCount: $("ambient-count"),
@@ -39,10 +41,11 @@ const ui = {
   fabWrap: $("fab-wrap"), timerReadout: $("timer-readout"),
   tabFocus: $("tab-focus"), tabSleep: $("tab-sleep"),
   panelFocus: $("panel-focus"), panelSleep: $("panel-sleep"),
-  focusClock: $("focus-clock"), focusPhase: $("focus-phase"),
-  focusToggle: $("focus-toggle"), focusReset: $("focus-reset"),
+  focusClock: $("focus-clock"), focusPhase: $("focus-phase"), focusDots: $("focus-dots"),
+  focusToggle: $("focus-toggle"), focusExtend: $("focus-extend"), focusReset: $("focus-reset"),
+  focusPauseBreak: $("focus-pause-break"),
   sleepClock: $("sleep-clock"), sleepPhase: $("sleep-phase"),
-  sleepToggle: $("sleep-toggle"),
+  sleepToggle: $("sleep-toggle"), sleepExtend: $("sleep-extend"),
 };
 
 const store = {
@@ -724,6 +727,23 @@ function onTrackError() {
   errorRetryTimer = setTimeout(() => { errorRetryTimer = null; if (playing) advance(); }, delay);
 }
 
+let repeatOne = store.get("repeatOne", false);
+
+function renderRepeatUI() {
+  ui.repeatBadge.hidden = !repeatOne;
+  ui.linerRepeat.setAttribute("aria-pressed", String(repeatOne));
+}
+
+function toggleRepeat() {
+  repeatOne = !repeatOne;
+  store.set("repeatOne", repeatOne);
+  renderRepeatUI();
+  toast(repeatOne ? "Repeat one on" : "Repeat one off");
+}
+
+ui.repeatBadge.addEventListener("click", toggleRepeat);
+ui.linerRepeat.addEventListener("click", toggleRepeat);
+
 decks.forEach((d) => {
   d.addEventListener("timeupdate", () => {
     if (d !== deck()) return;
@@ -734,12 +754,22 @@ decks.forEach((d) => {
       const inFade = leftMs <= Math.min(SLEEP_FADE_S, sleepTotalS * 0.25) * 1000;
       if (leftMs <= 0 || (inFade && Math.ceil(leftMs / 1000) !== sleepLeftS)) tickTimers();
     }
-    if (decks.length === 2 && playing && d.duration > CROSSFADE_S * 3 && d.duration - d.currentTime <= CROSSFADE_S) {
+    if (!repeatOne && decks.length === 2 && playing && d.duration > CROSSFADE_S * 3 && d.duration - d.currentTime <= CROSSFADE_S) {
       advance({ crossfade: true, auto: true });
     }
   });
   d.addEventListener("durationchange", () => { if (d === deck()) { renderProgress(); syncMediaPosition(true); } });
-  d.addEventListener("ended", () => { if (d === deck() && playing) advance({ auto: true }); });
+  d.addEventListener("ended", () => {
+    if (d !== deck() || !playing) return;
+    if (repeatOne) {
+      d.currentTime = 0;
+      d.play().catch(() => {});
+      renderProgress();
+      syncMediaPosition(true);
+    } else {
+      advance({ auto: true });
+    }
+  });
   // Ignore deck error events while busy: start()'s catch block already handles them.
   d.addEventListener("error", () => { if (!busy && d === deck() && playing && d.getAttribute("src")) onTrackError(); });
 });
@@ -1060,6 +1090,7 @@ function renderLiner() {
   ui.tabUpnext.setAttribute("aria-selected", String(linerTab === "upnext"));
   ui.tabRecent.classList.toggle("active", linerTab === "recent");
   ui.tabRecent.setAttribute("aria-selected", String(linerTab === "recent"));
+  ui.linerReshuffle.hidden = linerTab !== "upnext" || tracksFor(station).length < 2;
 
   let items = [];
   if (linerTab === "upnext") {
@@ -1121,6 +1152,18 @@ function openLiner() {
 }
 
 ui.linerFav.addEventListener("click", () => toggleFavorite());
+ui.linerReshuffle.addEventListener("click", () => {
+  if (tracksFor(station).length < 2) return;
+  queue = [];
+  ensureQueue(4);
+  renderLiner();
+  toast("Reshuffled Up Next");
+});
+ui.linerAlbum.addEventListener("click", () => {
+  if (!current) return;
+  ui.liner.close();
+  pickStation(current.album);
+});
 [ui.tabUpnext, ui.tabRecent].forEach((btn) => btn.addEventListener("click", () => {
   linerTab = btn.dataset.tab;
   renderLiner();
@@ -1388,6 +1431,9 @@ async function fetchNycWeather() {
     if (station === NYC && nycWeather.kind !== prevKind) {
       queue = [];
       applyScene();
+    }
+    if (ambientNycLive && ambientEnabled && nycWeather.kind !== prevKind) {
+      syncNycAmbient();
     }
   } catch {
     // Offline or Pi-only LAN without internet: keep weather badge hidden cleanly.
@@ -1920,6 +1966,7 @@ function tickClock() {
       if (ui.liner.open) renderLiner();
       renderStationPill();
     }
+    if (ambientNycLive && ambientEnabled) syncNycAmbient();
   }
 }
 tickClock();
@@ -1941,11 +1988,33 @@ const AMBIENT_PRESETS = {
   city:  { label: "NYC Late",    levels: { rain: 0, vinyl: 20, city: 55, cafe: 15 } },
 };
 
+/** Dynamic ambient blend matching Manhattan's live weather and daypart. */
+function nycAmbientLevels() {
+  const { kind, part } = nycMood();
+  if (kind === "storm") return { rain: 80, vinyl: 20, city: 25, cafe: 0 };
+  if (kind === "rain") {
+    return part === "morning"
+      ? { rain: 55, vinyl: 15, city: 15, cafe: 25 }
+      : { rain: 65, vinyl: 20, city: 20, cafe: 0 };
+  }
+  if (kind === "snow") return { rain: 0, vinyl: 35, city: 25, cafe: 30 };
+  if (kind === "cloudy") {
+    return (part === "morning" || part === "afternoon")
+      ? { rain: 0, vinyl: 20, city: 15, cafe: 50 }
+      : { rain: 0, vinyl: 25, city: 40, cafe: 20 };
+  }
+  if (part === "morning") return { rain: 0, vinyl: 15, city: 20, cafe: 45 };
+  if (part === "afternoon") return { rain: 0, vinyl: 20, city: 25, cafe: 40 };
+  if (part === "evening") return { rain: 0, vinyl: 25, city: 45, cafe: 20 };
+  return { rain: 0, vinyl: 30, city: 55, cafe: 0 };
+}
+
 const savedAmbient = store.get("ambient", {});
 const ambientLevels = Object.fromEntries(
   AMBIENT_LAYERS.map((l) => [l.id, Math.max(0, Math.min(100, Number(savedAmbient?.[l.id]) || 0))]),
 );
 let ambientEnabled = store.get("ambientOn", true);
+let ambientNycLive = store.get("ambientNycLive", false);
 const ambientFiles = new Map();     // id -> "/ambient/<file>"
 const ambientBuffers = new Map();   // id -> AudioBuffer (real loop or synth fallback)
 const ambientLoading = new Map();   // id -> Promise<AudioBuffer | null>
@@ -2140,10 +2209,22 @@ function renderAmbientUI() {
   });
 
   ui.ambientDialog.querySelectorAll("[data-preset]").forEach((btn) => {
+    if (btn.dataset.preset === "nyc") {
+      btn.classList.toggle("active", Boolean(ambientEnabled && ambientNycLive));
+      return;
+    }
     const preset = AMBIENT_PRESETS[btn.dataset.preset];
-    const match = ambientEnabled && preset && AMBIENT_LAYERS.every((l) => (ambientLevels[l.id] || 0) === (preset.levels[l.id] || 0));
+    const match = ambientEnabled && !ambientNycLive && preset && AMBIENT_LAYERS.every((l) => (ambientLevels[l.id] || 0) === (preset.levels[l.id] || 0));
     btn.classList.toggle("active", Boolean(match));
   });
+}
+
+function syncNycAmbient() {
+  const levels = nycAmbientLevels();
+  AMBIENT_LAYERS.forEach((l) => { ambientLevels[l.id] = levels[l.id] || 0; });
+  store.set("ambient", ambientLevels);
+  renderAmbientUI();
+  syncAmbientAll();
 }
 
 function toggleAmbientPower() {
@@ -2169,6 +2250,8 @@ function toggleAmbientPower() {
 }
 
 function setAmbientLevel(id, val, { audition = true } = {}) {
+  ambientNycLive = false;
+  store.set("ambientNycLive", false);
   ambientLevels[id] = Math.max(0, Math.min(100, Math.round(Number(val) || 0)));
   store.set("ambient", ambientLevels);
   if (ambientLevels[id] > 0 && !ambientEnabled) {
@@ -2182,8 +2265,20 @@ function setAmbientLevel(id, val, { audition = true } = {}) {
 }
 
 function applyAmbientPreset(key) {
+  if (key === "nyc") {
+    ambientNycLive = true;
+    store.set("ambientNycLive", true);
+    ambientEnabled = true;
+    store.set("ambientOn", true);
+    if (!playing) ambientAudition = true;
+    syncNycAmbient();
+    toast(`NYC Live · ${nycMood().tag}`);
+    return;
+  }
   const preset = AMBIENT_PRESETS[key];
   if (!preset) return;
+  ambientNycLive = false;
+  store.set("ambientNycLive", false);
   ambientEnabled = true;
   store.set("ambientOn", true);
   if (!playing) ambientAudition = true;
@@ -2195,6 +2290,8 @@ function applyAmbientPreset(key) {
 }
 
 function clearAmbient() {
+  ambientNycLive = false;
+  store.set("ambientNycLive", false);
   ambientAudition = false;
   AMBIENT_LAYERS.forEach((l) => { ambientLevels[l.id] = 0; });
   store.set("ambient", ambientLevels);
@@ -2266,6 +2363,8 @@ let timerTab = "focus";
 let focusWorkMinutes = 25;
 let focusMinutes = 25;
 let focusIsBreak = false;
+let focusCompleted = 0; // completed focus intervals in the 4-session Pomodoro cycle
+let pauseOnBreak = store.get("pauseOnBreak", false);
 let focusTotalS = focusMinutes * 60;
 let focusLeftS = focusTotalS;
 let focusRunning = false;
@@ -2328,12 +2427,18 @@ function setSleepVisuals(dim, scale) {
 }
 
 function renderTimerUI() {
+  const focusPausedMid = !focusRunning && focusLeftS < focusTotalS;
+  const breakName = focusMinutes >= 15 ? "Long break" : "Short break";
   ui.focusClock.textContent = fmt(focusLeftS);
   ui.focusPhase.textContent = focusRunning
-    ? (focusIsBreak ? "Short break in progress" : "Focus session active")
-    : (focusIsBreak ? "Short break" : "Focus session");
-  ui.focusToggle.textContent = focusRunning ? "Pause" : (focusLeftS < focusTotalS ? "Resume" : (focusIsBreak ? "Start Break" : "Start Focus"));
+    ? (focusIsBreak ? `${breakName} in progress` : "Focus session active")
+    : (focusIsBreak ? breakName : "Focus session");
+  ui.focusToggle.textContent = focusRunning ? "Pause" : (focusPausedMid ? "Resume" : (focusIsBreak ? "Start Break" : "Start Focus"));
+  ui.focusExtend.hidden = !(focusRunning || focusPausedMid);
   ui.focusReset.disabled = !focusRunning && focusLeftS === focusTotalS;
+  ui.focusPauseBreak.setAttribute("aria-checked", String(pauseOnBreak));
+  [...ui.focusDots.children].forEach((dot, i) => dot.classList.toggle("done", i < focusCompleted));
+  ui.focusDots.setAttribute("aria-label", `${focusCompleted} of 4 focus sessions completed`);
 
   ui.timerDialog.querySelectorAll("[data-focus-min]").forEach((b) => {
     const isBreakBtn = b.dataset.break === "true";
@@ -2345,8 +2450,8 @@ function renderTimerUI() {
     ? (sleepLeftS <= Math.min(SLEEP_FADE_S, sleepTotalS * 0.25) ? "Gently fading out…" : SLEEP_DESC)
     : SLEEP_DESC;
   ui.sleepToggle.textContent = sleepRunning ? "Cancel Sleep" : "Start Sleep";
+  ui.sleepExtend.hidden = !sleepRunning;
 
-  const focusPausedMid = !focusRunning && focusLeftS < focusTotalS;
   const anyActive = focusRunning || sleepRunning;
   ui.timerBtn.classList.toggle("active", anyActive);
 
@@ -2403,9 +2508,19 @@ function tickTimers() {
       focusEndsAt = 0;
       playFocusChime();
       const wasBreak = focusIsBreak;
-      toast(wasBreak ? "Break complete · Ready to focus" : "Focus complete · Time for a 5m break", 4000);
-      focusIsBreak = !wasBreak;
-      focusMinutes = focusIsBreak ? 5 : focusWorkMinutes;
+      if (!wasBreak) {
+        focusCompleted = (focusCompleted % 4) + 1;
+        const isLong = focusCompleted === 4;
+        focusIsBreak = true;
+        focusMinutes = isLong ? 15 : 5;
+        toast(isLong ? "4 sessions done · Time for a 15m long break" : "Focus complete · Time for a 5m break", 4200);
+        if (pauseOnBreak && playing) pause();
+      } else {
+        if (focusCompleted >= 4) focusCompleted = 0;
+        focusIsBreak = false;
+        focusMinutes = focusWorkMinutes;
+        toast("Break complete · Ready to focus", 4000);
+      }
       focusTotalS = focusMinutes * 60;
       focusLeftS = focusTotalS;
       syncWakeLock();
@@ -2471,7 +2586,10 @@ ui.timerDialog.querySelectorAll("[data-focus-min]").forEach((btn) => {
     focusEndsAt = 0;
     focusMinutes = Number(btn.dataset.focusMin) || 25;
     focusIsBreak = btn.dataset.break === "true";
-    if (!focusIsBreak) focusWorkMinutes = focusMinutes;
+    if (!focusIsBreak) {
+      focusWorkMinutes = focusMinutes;
+      if (focusCompleted >= 4) focusCompleted = 0;
+    }
     focusTotalS = focusMinutes * 60;
     focusLeftS = focusTotalS;
     ensureTimerTick();
@@ -2490,11 +2608,20 @@ ui.focusToggle.addEventListener("click", () => {
   } else {
     focusRunning = true;
     focusEndsAt = Date.now() + focusLeftS * 1000;
-    if (!playing && albums.length) play();
+    if (!playing && albums.length && !(focusIsBreak && pauseOnBreak)) play();
   }
   ensureTimerTick();
   syncWakeLock();
   renderTimerUI();
+});
+
+ui.focusExtend.addEventListener("click", () => {
+  if (!focusRunning && focusLeftS === focusTotalS) return;
+  focusTotalS += 300;
+  focusLeftS += 300;
+  if (focusRunning) focusEndsAt += 300_000;
+  renderTimerUI();
+  toast("+5 min focus");
 });
 
 ui.focusReset.addEventListener("click", () => {
@@ -2503,6 +2630,12 @@ ui.focusReset.addEventListener("click", () => {
   focusLeftS = focusTotalS;
   ensureTimerTick();
   syncWakeLock();
+  renderTimerUI();
+});
+
+ui.focusPauseBreak.addEventListener("click", () => {
+  pauseOnBreak = !pauseOnBreak;
+  store.set("pauseOnBreak", pauseOnBreak);
   renderTimerUI();
 });
 
@@ -2537,6 +2670,21 @@ ui.sleepToggle.addEventListener("click", () => {
   }
   ensureTimerTick();
   renderTimerUI();
+});
+
+ui.sleepExtend.addEventListener("click", () => {
+  if (!sleepRunning) return;
+  sleepTotalS += 300;
+  sleepLeftS += 300;
+  sleepEndsAt += 300_000;
+  const fadeS = Math.min(SLEEP_FADE_S, sleepTotalS * 0.25);
+  if (sleepLeftS > fadeS) setSleepVisuals(0, 1);
+  else {
+    const ratio = sleepLeftS / Math.max(1, fadeS);
+    setSleepVisuals((1 - ratio) * 0.78, ratio * ratio);
+  }
+  renderTimerUI();
+  toast("+5 min sleep");
 });
 
 ui.timerDialog.addEventListener("close", () => {
@@ -2602,6 +2750,7 @@ document.addEventListener("keydown", (e) => {
     ArrowRight: () => !onRange && ui.next.click(),
     p: previous,
     ArrowLeft: () => !onRange && previous(),
+    r: toggleRepeat,
     s: cycleStation,
     c: driftScene,
     l: () => toggleFavorite(),
@@ -2715,8 +2864,10 @@ function attachSheetSwipe(dialog) {
 
 async function boot() {
   renderMute();
+  renderRepeatUI();
   renderSfxToggle();
   buildAmbientSliders();
+  if (ambientNycLive && ambientEnabled) syncNycAmbient();
   renderTimerUI();
   applyTonalScheme(hexToSeed(config.defaultColor));
   drawProgress(0);
