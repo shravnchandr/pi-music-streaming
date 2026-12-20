@@ -644,9 +644,9 @@ async function start(track, { crossfade = false, record = true, auto = false, re
     try {
       await incoming.play();
     } catch (err) {
-      // Autoplay blocked: the track is loaded on the active deck, so show it and
-      // let the play button start it. On another deck, keep it for next time.
-      // Autoplay blocked, or the user paused while it loaded (AbortError): same handling.
+      // Autoplay blocked, or the user paused while it loaded (AbortError). On the active
+      // deck the track is loaded, so show it and let Play start it; on the other deck,
+      // keep it for next time.
       if (err?.name === "NotAllowedError" || (err?.name === "AbortError" && !playing)) {
         if (incoming === deck()) commit();
         else { stopDeck(incoming); if (requeue) queue.unshift(track); }
@@ -1821,9 +1821,7 @@ async function loadAmbientFiles() {
     const items = await listDir("/ambient/");
     items.filter((f) => !f.is_dir && AUDIO_EXT.test(f.name)).forEach((f) => {
       const slug = f.name.replace(AUDIO_EXT, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-      const ver = f.mod_time || f.size;
-      const url = ver ? `${f.path}?v=${encodeURIComponent(String(ver))}` : f.path;
-      if (!ambientFiles.has(slug)) ambientFiles.set(slug, url);
+      if (!ambientFiles.has(slug)) ambientFiles.set(slug, versionedPath(f));
     });
   } catch { /* /ambient/ not served yet; falls back to synth loops */ }
   const count = AMBIENT_LAYERS.filter((l) => ambientFiles.has(l.id)).length;
