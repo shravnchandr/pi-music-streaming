@@ -643,7 +643,8 @@ async function start(track, { crossfade = false, record = true, auto = false } =
     } catch (err) {
       // Autoplay blocked: the track is loaded on the active deck, so show it and
       // let the play button start it. On another deck, keep it for next time.
-      if (err?.name === "NotAllowedError") {
+      // Autoplay blocked, or the user paused while it loaded (AbortError): same handling.
+      if (err?.name === "NotAllowedError" || (err?.name === "AbortError" && !playing)) {
         if (incoming === deck()) commit();
         else { stopDeck(incoming); queue.unshift(track); }
       }
