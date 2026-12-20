@@ -2543,26 +2543,13 @@ if ("mediaSession" in navigator) {
   bind("pause", pause);
   bind("nexttrack", () => { if (busy) return; if (!playing) setPlaying(true); advance(); });
   bind("previoustrack", previous);
+  // Register seekto (scrubbing) but omit seekbackward/seekforward so iOS keeps Previous/Next track buttons on the lock screen.
   bind("seekto", (e) => {
     const d = deck();
     if (!d || !Number.isFinite(d.duration) || typeof e.seekTime !== "number") return;
     const t = Math.max(0, Math.min(d.duration, e.seekTime));
     if (e.fastSeek && typeof d.fastSeek === "function") d.fastSeek(t);
     else d.currentTime = t;
-    renderProgress();
-    syncMediaPosition(true);
-  });
-  bind("seekbackward", (e) => {
-    const d = deck();
-    if (!d || !Number.isFinite(d.duration)) return;
-    d.currentTime = Math.max(0, d.currentTime - (e.seekOffset || 10));
-    renderProgress();
-    syncMediaPosition(true);
-  });
-  bind("seekforward", (e) => {
-    const d = deck();
-    if (!d || !Number.isFinite(d.duration)) return;
-    d.currentTime = Math.min(d.duration, d.currentTime + (e.seekOffset || 10));
     renderProgress();
     syncMediaPosition(true);
   });

@@ -194,8 +194,9 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   otherwise).
 - **toast / shortcuts / boot:** keys are Space, N/→, P/←, S, C, L, Q, A, ⇧A, T, M, X, V, F, Z and ?
   (`?` opens `<dialog id="shortcuts-dialog">`; keep it, README and this list in sync).
-  Media Session binds `play`, `pause`, `nexttrack`, `previoustrack`, `seekto`, `seekbackward`,
-  `seekforward` and syncs lock-screen progress via `syncMediaPosition()`. `boot()` applies the
+  Media Session binds `play`, `pause`, `nexttrack`, `previoustrack` and `seekto` (omitting
+  `seekbackward`/`seekforward` so iOS keeps Previous/Next track buttons on the lock screen)
+  and syncs lock-screen progress via `syncMediaPosition()`. `boot()` applies the
   default colours, then loads config, library, scenes and ambient listings in parallel,
   falls back to `ALL`/`AUTO` if a saved choice no longer exists, and retries every 5 s if
   the Pi is unreachable.
