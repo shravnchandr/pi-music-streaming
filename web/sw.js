@@ -1,9 +1,9 @@
 // Caches the app shell only. Music and video are never touched here.
-const CACHE = "lofi-shell-v21";
+const CACHE = "lofi-shell-v22";
 const SHELL = [
   "/", "/index.html", "/styles.css", "/app.js", "/manifest.webmanifest", "/config.json",
   "/fonts/roboto-flex-latin.woff2", "/fonts/roboto-flex-latin-ext.woff2",
-  "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png",
+  "/icons/icon-192.png", "/icons/icon-512.png", "/icons/maskable-512.png", "/icons/apple-touch-icon.png",
 ];
 
 self.addEventListener("install", (e) => {
@@ -29,6 +29,6 @@ self.addEventListener("fetch", (e) => {
         if (res.ok) caches.open(CACHE).then((c) => c.put(e.request, res.clone()));
         return res;
       })
-      .catch(() => caches.match(e.request).then((hit) => hit || caches.match("/"))),
+      .catch(() => caches.match(e.request).then((hit) => hit || (e.request.mode === "navigate" ? caches.match("/") : Response.error()))),
   );
 });

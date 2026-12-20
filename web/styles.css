@@ -102,7 +102,7 @@ body.no-video.has-cover .backdrop {
   background: radial-gradient(ellipse 70% 55% at 50% 62%,
     color-mix(in srgb, var(--vibe) 34%, transparent), transparent 70%);
   opacity: 0;
-  transition: opacity 1.2s ease, background 2s ease;
+  transition: opacity 1.2s ease, --vibe 1.6s ease;
 }
 body.no-video .glow { opacity: 1; }
 
@@ -193,7 +193,7 @@ body.hud-soft .standby-clock {
   pointer-events: none;
 }
 .standby-time {
-  font-size: clamp(5.4rem, 16vw, 10.5rem);
+  font-size: clamp(3.6rem, min(16vw, 24dvh), 10.5rem);
   font-weight: 860;
   font-variation-settings: "wdth" 122, "opsz" 144;
   line-height: 0.88;
@@ -614,7 +614,7 @@ body.paused .vinyl-disc { animation-play-state: paused; }
   opacity: 0.92;
   transition: background 0.6s var(--effects);
 }
-body.has-cover .vinyl-fallback { display: none; }
+.vinyl-art:not([hidden]) + .vinyl-fallback { display: none; }
 
 .vinyl-grooves {
   position: absolute;
