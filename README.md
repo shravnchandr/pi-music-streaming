@@ -57,9 +57,11 @@ To redo a scene, delete `build/video/<scene>/` and run `scripts/make-scenes.sh` 
 | N or → | Next track |
 | P or ← | Previous track (restarts the track if more than 3 s in) |
 | S | Next station |
+| C | Drift to another NYC scene |
 | L | Favorite / unfavorite current track |
 | Q | Liner note, Up Next & Recent queue |
 | A | Ambient mixer |
+| ⇧A | Ambient sound on / off (keeps slider levels) |
 | T | Focus &amp; Sleep timer |
 | M | Mute |
 | X | Vinyl needle-drop &amp; UI sounds on / off |
@@ -69,7 +71,8 @@ To redo a scene, delete `build/video/<scene>/` and run `scripts/make-scenes.sh` 
 | ? | Show shortcuts |
 
 Tap the station name to choose a station (including **Auto NYC Mood**), pin a scene, or toggle optional vinyl needle-drop
-and favorite sound effects (off by default, or press **X**). Swipe the record left or right
+and favorite sound effects (off by default, or press **X**). Tap the scene badge under the
+clock (or press **C**) to drift straight into a different NYC scene. Swipe the record left or right
 to skip tracks, double-tap it to save a favorite (which unlocks a **Favorites** station), or
 tap the record or track title to see Up Next and recently played tracks. While music plays,
 the controls fade to a faint outline after 7 seconds without input and a large **StandBy**
