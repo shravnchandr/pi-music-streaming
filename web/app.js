@@ -14,7 +14,7 @@ const ui = {
   station: $("station"), stationName: $("station-name"), picker: $("picker"),
   stationList: $("station-list"), sceneH: $("scene-h"), sceneList: $("scene-list"),
   sfxToggle: $("sfx-toggle"), weatherBadge: $("weather-badge"), sceneBadge: $("scene-badge"),
-  standby: $("standby"), standbyTime: $("standby-time"), standbyMeta: $("standby-meta"),
+  standbyTime: $("standby-time"), standbyMeta: $("standby-meta"),
   standbyTimer: $("standby-timer"), standbyTimerLabel: $("standby-timer-label"), standbyTimerTime: $("standby-timer-time"),
   postcard: $("postcard"), postcardScene: $("postcard-scene"),
   xfadePill: $("xfade-pill"), xfadeSvg: $("xfade-svg"), xfadePath: $("xfade-path"), xfadeLabel: $("xfade-label"),
@@ -69,7 +69,9 @@ const colorFor = (album) => config.albums?.[album]?.color ?? config.defaultColor
 // ------------------------------------------------------------------ theme ---
 
 let currentSeed = { h: 32, s: 72 };
+let lastLightMode = null;
 const seedCache = new Map();
+const metaTheme = document.querySelector('meta[name="theme-color"]');
 
 function rgbToHsl(r, g, b) {
   r /= 255; g /= 255; b /= 255;
@@ -174,7 +176,7 @@ function applyTonalScheme(seed) {
   const root = document.documentElement.style;
   Object.entries(tokens).forEach(([k, v]) => root.setProperty(k, v));
   root.colorScheme = light ? "light" : "dark";
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  lastLightMode = light;
   if (metaTheme) metaTheme.setAttribute("content", tokens["--bg"]);
 }
 
@@ -230,13 +232,20 @@ async function listDir(path) {
   }));
 }
 
+function versionedPath(item) {
+  if (!item) return null;
+  const ver = item.mod_time || item.size;
+  return ver ? `${item.path}?v=${encodeURIComponent(String(ver))}` : item.path;
+}
+
 async function loadLibrary() {
   const dirs = (await listDir("/music/")).filter((i) => i.is_dir);
   const albums = await Promise.all(dirs.map(async (d) => {
     const dirPath = d.path.endsWith("/") ? d.path : `${d.path}/`;
     const files = (await listDir(dirPath)).filter((f) => !f.is_dir);
     const name = d.name.normalize("NFC");
-    const cover = files.find((f) => /^cover\.(jpe?g|png|webp)$/i.test(f.name))?.path ?? null;
+    // Cache-bust cover.jpg by mtime/size; leave track src untouched so saved Favorites keys stay stable.
+    const cover = versionedPath(files.find((f) => /^cover\.(jpe?g|png|webp)$/i.test(f.name)));
     return { name, cover, tracks: files.filter((f) => AUDIO_EXT.test(f.name)).map((f) => ({ src: f.path, album: name, ...parseName(f.name) })) };
   }));
   return albums.filter((a) => a.tracks.length).sort((a, b) => a.name.localeCompare(b.name));
@@ -256,15 +265,19 @@ async function loadScenes() {
   try {
     const items = await listDir("/video/");
     const byName = new Map(items.map((i) => [i.name, i]));
-    const folders = await Promise.all(items.filter((i) => i.is_dir).map(async (d) => {
-      const files = await listDir(d.path.endsWith("/") ? d.path : `${d.path}/`);
-      const parts = files.filter((f) => !f.is_dir && VIDEO_EXT.test(f.name)).map((f) => f.path).sort();
-      const poster = files.find((f) => /^poster\.(jpe?g|png|webp)$/i.test(f.name))?.path ?? null;
-      return { id: d.name, label: label(d.name), parts, poster };
-    }));
+    const folders = (await Promise.all(items.filter((i) => i.is_dir).map(async (d) => {
+      try {
+        const files = await listDir(d.path.endsWith("/") ? d.path : `${d.path}/`);
+        const parts = files.filter((f) => !f.is_dir && VIDEO_EXT.test(f.name)).map((f) => f.path).sort();
+        const poster = versionedPath(files.find((f) => /^poster\.(jpe?g|png|webp)$/i.test(f.name)));
+        return { id: d.name, label: label(d.name), parts, poster };
+      } catch {
+        return null; // isolate a single unreadable scene folder instead of hiding all scenes
+      }
+    }))).filter(Boolean);
     const loose = items.filter((i) => !i.is_dir && VIDEO_EXT.test(i.name)).map((v) => {
       const id = v.name.replace(VIDEO_EXT, "");
-      return { id, label: label(id), parts: [v.path], poster: byName.get(`${id}.jpg`)?.path ?? null };
+      return { id, label: label(id), parts: [v.path], poster: versionedPath(byName.get(`${id}.jpg`)) };
     });
     // make-video.sh writes poster.jpg last, so a folder without one is still encoding.
     const ready = folders.filter((sc) => sc.poster);
@@ -341,6 +354,13 @@ decks.forEach((d) => { d.preload = "auto"; d.level = 1; });
 let active = 0;
 const deck = () => decks[active];
 const fadeTimers = new Map();
+const fadeGen = new Map(); // incremented on every fade/cancel so a superseded fade-out never calls stopDeck()
+
+function cancelFade(d) {
+  clearInterval(fadeTimers.get(d));
+  fadeTimers.delete(d);
+  fadeGen.set(d, (fadeGen.get(d) || 0) + 1);
+}
 
 function applyVolume(d) {
   d.muted = muted;
@@ -363,24 +383,26 @@ function renderMute() {
 
 /** Equal-power fade: sin/cos curves keep perceived loudness steady mid-crossfade. */
 function fade(d, direction, seconds) {
-  clearInterval(fadeTimers.get(d));
+  cancelFade(d);
+  const gen = fadeGen.get(d);
   return new Promise((resolve) => {
     const from = d.level;
     const start = performance.now();
     const timer = setInterval(() => {
+      if (fadeGen.get(d) !== gen) { clearInterval(timer); resolve(false); return; }
       const t = Math.min(1, (performance.now() - start) / (seconds * 1000));
       d.level = direction === "in"
         ? from + (1 - from) * Math.sin((t * Math.PI) / 2)
         : from * Math.cos((t * Math.PI) / 2);
       applyVolume(d);
-      if (t >= 1) { clearInterval(timer); fadeTimers.delete(d); resolve(); }
+      if (t >= 1) { clearInterval(timer); fadeTimers.delete(d); resolve(true); }
     }, 40);
     fadeTimers.set(d, timer);
   });
 }
 
 function stopDeck(d) {
-  clearInterval(fadeTimers.get(d));
+  cancelFade(d);
   d.pause();
   d.removeAttribute("src");
   d.load();
@@ -397,8 +419,11 @@ let analyser = null;
 let freqData = null;
 let decksWired = false;
 let sfxOn = store.get("sfx", false);
+let audioSuspendTimer = null;
 
 function ensureAudioCtx() {
+  clearTimeout(audioSuspendTimer);
+  audioSuspendTimer = null;
   if (audioCtx) {
     if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
     return audioCtx;
@@ -411,6 +436,18 @@ function ensureAudioCtx() {
     return null;
   }
   return audioCtx;
+}
+
+/** Suspend the AudioContext shortly after pausing when no ambient or SFX audio needs it. */
+function scheduleAudioSuspend(delayMs = 350) {
+  clearTimeout(audioSuspendTimer);
+  if (!audioCtx || audioCtx.state !== "running") return;
+  audioSuspendTimer = setTimeout(() => {
+    audioSuspendTimer = null;
+    if (audioCtx && audioCtx.state === "running" && !playing && !ambientAudition && ambientNodes.size === 0) {
+      audioCtx.suspend().catch(() => {});
+    }
+  }, delayMs);
 }
 
 function ensureAnalyser() {
@@ -482,6 +519,7 @@ function playNeedleDrop() {
   cg.gain.value = 0.18;
   src.connect(bp).connect(cg).connect(ctx.destination);
   src.start(now);
+  if (!playing) scheduleAudioSuspend(450);
 }
 
 /** Soft two-note warm chime when favoriting or unfavoriting a track. */
@@ -503,6 +541,7 @@ function playFavChime(added) {
     o.start(now + idx * 0.06);
     o.stop(now + idx * 0.06 + 0.24);
   });
+  if (!playing) scheduleAudioSuspend(450);
 }
 
 function renderSfxToggle() {
@@ -560,20 +599,29 @@ function hideActivity() {
 // ----------------------------------------------------------------- player ---
 
 let errorStreak = 0;
+let errorRetryTimer = null;
 let busy = false;
+let pendingAdvance = null; // station switch asked for while another track was still loading
 
 async function start(track, { crossfade = false, record = true, auto = false } = {}) {
-  if (busy || !track) {
-    if (!track) setStatus("No music found on the Pi.");
+  if (busy) return;
+  if (!track) {
+    setPlaying(false);
+    setStatus("No music found on the Pi.");
     return;
   }
   busy = true;
+  clearTimeout(errorRetryTimer);
+  errorRetryTimer = null;
   let loadTimer = null;
   let showedLoading = false;
   try {
     const outgoing = deck();
     const useFade = crossfade && decks.length === 2 && !outgoing.paused;
     const incoming = useFade ? decks[1 - active] : outgoing;
+
+    // Cancel any leftover fade-out on the reused incoming deck before loading the new track.
+    cancelFade(incoming);
 
     // Only move history and the UI once the track actually plays.
     const commit = () => {
@@ -603,6 +651,15 @@ async function start(track, { crossfade = false, record = true, auto = false } =
     } finally {
       clearTimeout(loadTimer);
     }
+
+    // If the user paused while incoming.play() was pending, don't resume audio in a paused UI.
+    if (!playing) {
+      if (useFade) { stopDeck(incoming); queue.unshift(track); }
+      else incoming.pause();
+      if (showedLoading) hideActivity();
+      return;
+    }
+
     commit();
     errorStreak = 0;
     setStatus("");
@@ -611,7 +668,9 @@ async function start(track, { crossfade = false, record = true, auto = false } =
       active = 1 - active;
       showActivity("Crossfading…", CROSSFADE_S * 1000);
       fade(incoming, "in", CROSSFADE_S);
-      fade(outgoing, "out", CROSSFADE_S).then(() => { if (outgoing !== deck()) stopDeck(outgoing); });
+      fade(outgoing, "out", CROSSFADE_S).then((finished) => {
+        if (finished && outgoing !== deck()) stopDeck(outgoing);
+      });
     } else if (showedLoading) {
       hideActivity();
     }
@@ -622,6 +681,11 @@ async function start(track, { crossfade = false, record = true, auto = false } =
   } finally {
     clearTimeout(loadTimer);
     busy = false;
+    if (pendingAdvance) {
+      const next = pendingAdvance;
+      pendingAdvance = null;
+      if (playing) advance(next);
+    }
   }
 }
 
@@ -638,26 +702,33 @@ function previous() {
 }
 
 function onTrackError() {
+  clearTimeout(errorRetryTimer);
   errorStreak += 1;
   const delay = errorStreak > 5 ? Math.min(30, 2 ** (errorStreak - 5)) * 1000 : 800;
   if (errorStreak > 5) setStatus("Can't reach the music. Retrying…");
-  setTimeout(() => { if (playing) advance(); }, delay);
+  errorRetryTimer = setTimeout(() => { errorRetryTimer = null; if (playing) advance(); }, delay);
 }
 
 decks.forEach((d) => {
   d.addEventListener("timeupdate", () => {
     if (d !== deck()) return;
     renderProgress();
+    if (sleepRunning) {
+      const leftMs = sleepEndsAt - Date.now();
+      if (leftMs <= 0 || leftMs <= Math.min(SLEEP_FADE_S, sleepTotalS * 0.25) * 1000) tickTimers();
+    }
     if (decks.length === 2 && playing && d.duration > CROSSFADE_S * 3 && d.duration - d.currentTime <= CROSSFADE_S) {
       advance({ crossfade: true, auto: true });
     }
   });
   d.addEventListener("durationchange", () => { if (d === deck()) renderProgress(); });
   d.addEventListener("ended", () => { if (d === deck() && playing) advance({ auto: true }); });
-  d.addEventListener("error", () => { if (d === deck() && playing && d.getAttribute("src")) onTrackError(); });
+  // Ignore deck error events while busy: start()'s catch block already handles them.
+  d.addEventListener("error", () => { if (!busy && d === deck() && playing && d.getAttribute("src")) onTrackError(); });
 });
 
 async function play() {
+  if (!albums.length) return;
   const wasPaused = !playing;
   setPlaying(true);
   ensureAnalyser();
@@ -665,16 +736,19 @@ async function play() {
   if (wasPaused) playNeedleDrop();
   const d = deck();
   decks.forEach((x) => { if (x !== d) stopDeck(x); });
-  clearInterval(fadeTimers.get(d));
+  cancelFade(d);
   d.level = 1;
   applyVolume(d);
   try { await d.play(); } catch { advance(); }
 }
 
 function pause() {
+  clearTimeout(errorRetryTimer);
+  errorRetryTimer = null;
+  pendingAdvance = null;
   setPlaying(false);
   hideActivity();
-  decks.forEach((d) => (d === deck() ? (clearInterval(fadeTimers.get(d)), d.pause()) : stopDeck(d)));
+  decks.forEach((d) => (d === deck() ? (cancelFade(d), d.pause()) : stopDeck(d)));
 }
 
 const togglePlay = () => (playing ? pause() : play());
@@ -689,6 +763,7 @@ function setPlaying(on) {
   if (on) startHaloLoop();
   else stopHaloLoop();
   syncAmbientAll();
+  if (!on) scheduleAudioSuspend();
   if ("mediaSession" in navigator) navigator.mediaSession.playbackState = on ? "playing" : "paused";
   wake();
 }
@@ -975,9 +1050,9 @@ function renderLiner() {
 }
 
 function openLiner() {
-  if (!albums.length) return;
+  if (!albums.length || isModalOpen()) return;
   renderLiner();
-  if (!ui.liner.open) ui.liner.showModal();
+  ui.liner.showModal();
   wake();
 }
 
@@ -998,8 +1073,8 @@ let singleTapTimer = null;
 const DOUBLE_TAP_MS = 260; // one window for both, so a tap never opens the liner and favorites
 
 ui.vinylStage.addEventListener("pointerdown", (e) => {
-  // Respect zen wake-on-first-tap and ignore gestures while library is still loading.
-  if (document.body.classList.contains("hud-soft") || ui.play.disabled || performance.now() <= swallowClickUntil) return;
+  // Primary button only, respect zen wake-on-first-tap, and ignore gestures while library is still loading.
+  if (!e.isPrimary || e.button !== 0 || document.body.classList.contains("hud-soft") || ui.play.disabled || performance.now() <= swallowClickUntil) return;
   isDraggingVinyl = true;
   dragStartX = e.clientX;
   dragDX = 0;
@@ -1077,11 +1152,19 @@ function showCover(src, fallbackHex) {
   const onLoad = () => {
     if (ui.cover.getAttribute("src") === src) applyTonalScheme(extractCoverSeed(ui.cover, src, fallbackHex));
   };
+  const onError = () => {
+    if (ui.cover.getAttribute("src") !== src) return;
+    ui.cover.hidden = true;
+    document.body.classList.remove("has-cover");
+    document.documentElement.style.setProperty("--cover", "none");
+  };
   if (ui.cover.getAttribute("src") !== src) {
     ui.cover.onload = onLoad;
+    ui.cover.onerror = onError;
     ui.cover.src = src;
-  } else if (ui.cover.complete && ui.cover.naturalWidth) {
-    onLoad();
+  } else if (ui.cover.complete) {
+    if (ui.cover.naturalWidth) onLoad();
+    else onError();
   }
 }
 
@@ -1178,13 +1261,13 @@ function nycMoodScenes() {
     if (r.length) return r;
   }
   if (kind === "clear" || kind === "cloudy" || !kind) {
+    const dry = scenes.filter((s) => !/rain|thunder|storm|snow|heavy/.test(`${s.id} ${s.label}`.toLowerCase()));
     if (part === "morning") {
-      const m = match(/morning|stroll|around/);
+      const m = dry.filter((s) => /morning|stroll|around/.test(`${s.id} ${s.label}`.toLowerCase()));
       if (m.length) return m;
     }
-    const stroll = match(/stroll|around/);
+    const stroll = dry.filter((s) => /stroll|around/.test(`${s.id} ${s.label}`.toLowerCase()));
     if (stroll.length) return stroll;
-    const dry = scenes.filter((s) => !/thunder|storm|snow|heavy/.test(`${s.id} ${s.label}`.toLowerCase()));
     if (dry.length) return dry;
   }
   return scenes;
@@ -1331,8 +1414,10 @@ function pickStation(choice) {
   queue = [];
   renderStationPill();
   if (wasNyc !== (station === NYC) && sceneChoice === AUTO) applyScene();
-  if (playing) advance({ crossfade: true });
-  else if (station !== ALL && station !== NYC && station !== FAVS) showCover(coverFor(station), colorFor(station));
+  if (playing) {
+    if (busy) pendingAdvance = { crossfade: true };
+    else advance({ crossfade: true });
+  } else if (station !== ALL && station !== NYC && station !== FAVS) showCover(coverFor(station), colorFor(station));
   else applyTonalScheme(hexToSeed(config.defaultColor));
   toast(stationLabel(station));
 }
@@ -1443,6 +1528,9 @@ let partQueue = [];
 let swapping = false;
 let pendingSrc = null; // a swap asked for while another was still starting
 let needsSwap = false; // the scene changed while the video was off or hidden
+const unloadTimers = new Map();
+let videoRetryTimer = null;
+let videoErrorStreak = 0;
 // Data Saver (Android/Chrome) means: don't stream new parts, just loop one.
 const saveData = navigator.connection?.saveData === true;
 const loopOnly = () => saveData || (pool?.parts.length ?? 0) < 2;
@@ -1461,6 +1549,8 @@ function nextPart() {
 }
 
 function load(screen, src) {
+  clearTimeout(unloadTimers.get(screen));
+  unloadTimers.delete(screen);
   if (screen.dataset.src === src) return;
   screen.dataset.src = src;
   screen.src = src;
@@ -1468,6 +1558,8 @@ function load(screen, src) {
 
 /** Drop a screen's video so the browser stops buffering it and frees the memory. */
 function unload(screen) {
+  clearTimeout(unloadTimers.get(screen));
+  unloadTimers.delete(screen);
   if (!screen.dataset.src) return;
   delete screen.dataset.src;
   screen.pause();
@@ -1477,7 +1569,10 @@ function unload(screen) {
 
 async function swapTo(src) {
   if (!src) return;
+  if (!videoActive()) { needsSwap = true; return; }
   if (swapping) { pendingSrc = src; return; }
+  clearTimeout(videoRetryTimer);
+  videoRetryTimer = null;
   swapping = true;
   const prevSrc = screens[shown]?.dataset.src || "";
   const prevLabel = prevSrc ? (sceneLabelOf.get(prevSrc) || "") : "";
@@ -1486,7 +1581,13 @@ async function swapTo(src) {
   load(incoming, src);
   incoming.currentTime = 0;
   incoming.loop = loopOnly();
-  try { if (videoActive()) await incoming.play(); } catch { /* shows the poster backdrop instead */ }
+  try { await incoming.play(); } catch { /* shows the poster backdrop instead */ }
+  if (!videoActive()) {
+    incoming.pause();
+    needsSwap = true;
+    swapping = false;
+    return;
+  }
   incoming.classList.add("on");
   outgoing.classList.remove("on");
   shown = 1 - shown;
@@ -1497,7 +1598,11 @@ async function swapTo(src) {
     showPostcard(lastSceneLabel);
   }
   // Once the crossfade is done, empty the old screen. The next part loads near the end.
-  setTimeout(() => { if (outgoing !== screens[shown]) unload(outgoing); }, PART_FADE_S * 1000 + 200);
+  clearTimeout(unloadTimers.get(outgoing));
+  unloadTimers.set(outgoing, setTimeout(() => {
+    unloadTimers.delete(outgoing);
+    if (!swapping && outgoing !== screens[shown]) unload(outgoing);
+  }, PART_FADE_S * 1000 + 200));
   if (pendingSrc) {
     const next = pendingSrc;
     pendingSrc = null;
@@ -1515,8 +1620,16 @@ screens.forEach((v) => {
   };
   v.addEventListener("timeupdate", advanceIfDue);
   v.addEventListener("ended", advanceIfDue);
+  v.addEventListener("playing", () => { videoErrorStreak = 0; });
   v.addEventListener("error", () => {
-    if (v === screens[shown] && v.dataset.src) setTimeout(() => { if (!loopOnly()) swapTo(nextPart()); }, 2000);
+    if (v !== screens[shown] || !v.dataset.src || !videoActive()) return;
+    clearTimeout(videoRetryTimer);
+    videoErrorStreak += 1;
+    const delay = Math.min(30_000, 2000 * 2 ** Math.min(4, videoErrorStreak - 1));
+    videoRetryTimer = setTimeout(() => {
+      videoRetryTimer = null;
+      if (videoActive() && !loopOnly()) swapTo(nextPart());
+    }, delay);
   });
 });
 
@@ -1543,7 +1656,7 @@ function applyVideo() {
   ui.videoToggle.classList.toggle("active", videoOn);
   ui.videoToggle.setAttribute("aria-pressed", String(videoOn));
   ui.videoToggle.setAttribute("aria-label", videoOn ? "Turn background video off" : "Turn background video on");
-  if (!videoActive()) { screens.forEach((v) => v.pause()); return; }
+  if (!videoActive()) { clearTimeout(videoRetryTimer); videoRetryTimer = null; screens.forEach((v) => v.pause()); return; }
   if (swapping) return; // swapTo() is already starting the incoming part
   if (needsSwap) {
     needsSwap = false;
@@ -1570,9 +1683,10 @@ ui.videoToggle.addEventListener("click", toggleVideo);
 document.addEventListener("visibilitychange", () => {
   applyVideo();
   syncWakeLock();
-  if (!document.hidden && (focusRunning || sleepRunning)) tickTimers();
-  if (!document.hidden && (!nycWeather || Date.now() - nycWeather.fetchedAt >= WEATHER_REFRESH_MS)) {
-    fetchNycWeather();
+  if (!document.hidden) {
+    tickClock();
+    if (focusRunning || sleepRunning) tickTimers();
+    if (!nycWeather || Date.now() - nycWeather.fetchedAt >= WEATHER_REFRESH_MS) fetchNycWeather();
   }
 });
 
@@ -1604,6 +1718,7 @@ function toggleSoften() {
 }
 
 let lastPointer = "";
+let lastPointerWake = 0;
 ["pointermove", "pointerdown", "touchstart", "wheel"].forEach((type) => {
   document.addEventListener(type, (e) => {
     if (type === "pointermove") {
@@ -1611,6 +1726,10 @@ let lastPointer = "";
       const key = `${e.screenX},${e.screenY}`;
       if (key === lastPointer) return;
       lastPointer = key;
+      // Throttle timer churn while already awake during normal mouse movement.
+      const now = performance.now();
+      if (!document.body.classList.contains("hud-soft") && now - lastPointerWake < 500) return;
+      lastPointerWake = now;
     }
     // A tap on the faded HUD only wakes it. On touch screens the click arrives after the
     // HUD is back, so swallow it rather than relying on pointer-events alone.
@@ -1629,11 +1748,17 @@ document.addEventListener("click", (e) => {
 }, true);
 
 let lastNycDaypart = nycDaypart().id;
+let lastTimeStr = "";
 function tickClock() {
-  const timeStr = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: false });
-  ui.clock.textContent = timeStr;
-  ui.standbyTime.textContent = timeStr;
-  applyTonalScheme(currentSeed);
+  if (document.hidden) return;
+  const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  if (timeStr !== lastTimeStr) {
+    lastTimeStr = timeStr;
+    ui.clock.textContent = timeStr;
+    ui.standbyTime.textContent = timeStr;
+  }
+  const light = isNycDaytime();
+  if (light !== lastLightMode) applyTonalScheme(currentSeed);
   const part = nycDaypart().id;
   if (part !== lastNycDaypart) {
     lastNycDaypart = part;
@@ -1641,9 +1766,9 @@ function tickClock() {
       queue = [];
       applyScene();
       if (ui.liner.open) renderLiner();
+      renderStationPill();
     }
   }
-  if (station === NYC) renderStationPill();
 }
 tickClock();
 setInterval(tickClock, 10_000);
@@ -1824,14 +1949,17 @@ async function syncAmbientLayer(id) {
   ambientNodes.set(id, { src, gain, stopTimer: null });
 }
 
+function syncAmbientMaster() {
+  if (!ambientMaster || !audioCtx) return;
+  const now = audioCtx.currentTime;
+  const target = muted ? 0 : sleepScale;
+  ambientMaster.gain.cancelScheduledValues(now);
+  ambientMaster.gain.setValueAtTime(ambientMaster.gain.value, now);
+  ambientMaster.gain.linearRampToValueAtTime(target, now + 0.15);
+}
+
 function syncAmbientAll() {
-  if (ambientMaster && audioCtx) {
-    const now = audioCtx.currentTime;
-    const target = muted ? 0 : sleepScale;
-    ambientMaster.gain.cancelScheduledValues(now);
-    ambientMaster.gain.setValueAtTime(ambientMaster.gain.value, now);
-    ambientMaster.gain.linearRampToValueAtTime(target, now + 0.15);
-  }
+  syncAmbientMaster();
   AMBIENT_LAYERS.forEach((l) => syncAmbientLayer(l.id));
 }
 
@@ -1932,7 +2060,12 @@ ui.ambientDialog.addEventListener("close", () => {
   if (!playing && ambientAudition) {
     ambientAudition = false;
     syncAmbientAll();
+    scheduleAudioSuspend();
   }
+  // Free decoded PCM buffers for inactive (0%) layers to keep iOS/iPadOS tab memory lean.
+  AMBIENT_LAYERS.forEach((l) => {
+    if ((ambientLevels[l.id] || 0) === 0 && !ambientNodes.has(l.id)) ambientBuffers.delete(l.id);
+  });
   wake();
 });
 ui.ambientDialog.addEventListener("click", (e) => { if (e.target === ui.ambientDialog) ui.ambientDialog.close(); });
@@ -1997,6 +2130,7 @@ function playFocusChime() {
       osc.start(now + i * 0.14);
       osc.stop(now + i * 0.14 + 1.4);
     });
+    if (!playing) scheduleAudioSuspend(1650);
   } catch {}
 }
 
@@ -2004,7 +2138,7 @@ function setSleepVisuals(dim, scale) {
   sleepScale = scale;
   document.documentElement.style.setProperty("--sleep-dim", dim.toFixed(3));
   decks.forEach(applyVolume);
-  syncAmbientAll();
+  syncAmbientMaster();
 }
 
 function renderTimerUI() {
@@ -2162,7 +2296,9 @@ ui.timerDialog.querySelectorAll("[data-focus-min]").forEach((btn) => {
 
 ui.focusToggle.addEventListener("click", () => {
   if (focusRunning) {
-    focusLeftS = Math.max(0, Math.ceil((focusEndsAt - Date.now()) / 1000));
+    const remaining = Math.max(0, Math.ceil((focusEndsAt - Date.now()) / 1000));
+    if (remaining === 0) { tickTimers(); return; }
+    focusLeftS = remaining;
     focusRunning = false;
     focusEndsAt = 0;
   } else {
