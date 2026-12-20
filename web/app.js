@@ -1957,7 +1957,7 @@ let sleepEndsAt = 0;
 
 let timerInterval = null;
 let wakeLock = null;
-let lastRingOffset = "";
+let lastRingPct = "";
 
 async function syncWakeLock() {
   if (!("wakeLock" in navigator)) return;
@@ -2027,16 +2027,16 @@ function renderTimerUI() {
   const anyActive = focusRunning || sleepRunning;
   ui.timerBtn.classList.toggle("active", anyActive);
 
-  let nextOffset = "100";
+  let nextPct = "0";
   if (focusActive) {
     const pct = Math.max(0, Math.min(100, ((focusTotalS - focusLeftS) / Math.max(1, focusTotalS)) * 100));
-    nextOffset = (100 - Math.round(pct * 2) / 2).toFixed(1);
+    nextPct = (Math.round(pct * 2) / 2).toFixed(1);
     ui.fabWrap.classList.add("ring-on");
     ui.timerReadout.textContent = focusIsBreak ? `Break ${fmt(focusLeftS)}` : fmt(focusLeftS);
     ui.timerReadout.hidden = false;
   } else if (sleepRunning) {
     const pct = Math.max(0, Math.min(100, ((sleepTotalS - sleepLeftS) / Math.max(1, sleepTotalS)) * 100));
-    nextOffset = (100 - Math.round(pct * 2) / 2).toFixed(1);
+    nextPct = (Math.round(pct * 2) / 2).toFixed(1);
     ui.fabWrap.classList.add("ring-on");
     ui.timerReadout.textContent = `☾ ${fmt(sleepLeftS)}`;
     ui.timerReadout.hidden = false;
@@ -2044,9 +2044,9 @@ function renderTimerUI() {
     ui.fabWrap.classList.remove("ring-on");
     ui.timerReadout.hidden = true;
   }
-  if (nextOffset !== lastRingOffset) {
-    lastRingOffset = nextOffset;
-    ui.fabWrap.style.setProperty("--ring-offset", nextOffset);
+  if (nextPct !== lastRingPct) {
+    lastRingPct = nextPct;
+    ui.fabWrap.style.setProperty("--ring-pct", nextPct);
   }
 }
 
