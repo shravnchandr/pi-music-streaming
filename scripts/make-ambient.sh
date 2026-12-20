@@ -40,22 +40,25 @@ for f in "${todo[@]}"; do
       l=$(( dur > xf * 2 ? dur - xf : dur ))
     fi
   fi
-  echo "  ==> $(basename "$f") -> build/ambient/$name.m4a (skip ${skip}s, loop ${l}s)"
+  echo "  ==> $(basename "$f") -> build/ambient/$name.m4a (skip ${skip}s, loop ${l}s, -20 LUFS)"
   if (( dur >= l + xf && l > xf )); then
     body=$(( l - xf ))
     total=$(( l + xf ))
-    filter="[0:a]atrim=start=0:duration=${l},asetpts=PTS-STARTPTS[main];\
-[main]asplit=2[m1][m2];\
+    # Normalize loudness before the equal-power seam so all layers sit at a balanced level (~-20 LUFS).
+    filter="[0:a]loudnorm=I=-20:TP=-2:LRA=7,atrim=start=0:duration=${total},asetpts=PTS-STARTPTS[norm];\
+[norm]asplit=2[n1][n2];\
+[n1]atrim=start=0:duration=${l},asetpts=PTS-STARTPTS,asplit=2[m1][m2];\
 [m1]atrim=start=0:duration=${xf},afade=t=in:st=0:d=${xf}:curve=qsin[head];\
 [m2]atrim=start=${xf}:duration=${body},asetpts=PTS-STARTPTS[body];\
-[0:a]atrim=start=${l}:duration=${xf},asetpts=PTS-STARTPTS,afade=t=out:st=0:d=${xf}:curve=qsin[tail];\
+[n2]atrim=start=${l}:duration=${xf},asetpts=PTS-STARTPTS,afade=t=out:st=0:d=${xf}:curve=qsin[tail];\
 [head][tail]amix=inputs=2:duration=first:normalize=0[seam];\
 [seam][body]concat=n=2:v=0:a=1[out]"
     ffmpeg -v error -y -ss "$skip" -t "$total" -i "$f" \
       -filter_complex "$filter" -map "[out]" \
       -c:a aac -b:a 128k -ar 44100 -ac 2 -movflags +faststart "$out"
   else
-    ffmpeg -v error -y -i "$f" -c:a aac -b:a 128k -ar 44100 -ac 2 -movflags +faststart "$out"
+    ffmpeg -v error -y -i "$f" -af "loudnorm=I=-20:TP=-2:LRA=7" \
+      -c:a aac -b:a 128k -ar 44100 -ac 2 -movflags +faststart "$out"
   fi
 done
 

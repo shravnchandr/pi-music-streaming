@@ -366,6 +366,7 @@ button svg { fill: currentColor; display: block; }
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  white-space: nowrap;
   padding: 5px 12px;
   border-radius: 999px;
   background: var(--surface);
@@ -785,8 +786,7 @@ body.has-cover .vinyl-fallback { display: none; }
   stroke-linecap: round;
   stroke-dasharray: 100;
   stroke-dashoffset: var(--ring-offset, 100);
-  transition: stroke-dashoffset 0.85s linear, stroke 0.5s var(--effects);
-  filter: drop-shadow(0 0 8px rgba(0, 0, 0, 0.45));
+  transition: stroke 0.5s var(--effects);
 }
 .timer-readout {
   position: absolute;
@@ -1506,6 +1506,27 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
     border-radius: 4px;
     background: var(--outline-subtle);
   }
+}
+
+@media (max-width: 370px) {
+  main {
+    padding:
+      max(0.85rem, env(safe-area-inset-top))
+      max(0.65rem, env(safe-area-inset-right))
+      max(0.85rem, env(safe-area-inset-bottom))
+      max(0.65rem, env(safe-area-inset-left));
+  }
+  .m3-toolbar-cluster { gap: 6px; }
+  .m3-floating-toolbar { height: 50px; padding: 4px; gap: 1px; }
+  .bg-item { width: 34px; height: 40px; }
+  .bg-item:active:not(:disabled) { width: 42px; }
+  .m3-tb-btn { min-width: 32px; height: 40px; padding: 0 4px; gap: 2px; }
+  .bg-item svg, .m3-tb-btn svg { width: 18px; height: 18px; }
+  .tb-badge { min-width: 15px; height: 15px; padding: 0 3px; font-size: 0.62rem; }
+  .tb-divider { display: none; }
+  .m3-fab { width: 52px; height: 50px; border-radius: 16px; }
+  body.paused .m3-fab { width: 56px; }
+  .m3-fab svg { width: 24px; height: 24px; }
 }
 @keyframes sheet-up { from { opacity: 0; transform: translateY(48px) scale(0.96); } }
 

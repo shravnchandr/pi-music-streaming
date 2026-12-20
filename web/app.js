@@ -1569,6 +1569,7 @@ ui.videoToggle.addEventListener("click", toggleVideo);
 document.addEventListener("visibilitychange", () => {
   applyVideo();
   syncWakeLock();
+  if (!document.hidden && (focusRunning || sleepRunning)) tickTimers();
   if (!document.hidden && (!nycWeather || Date.now() - nycWeather.fetchedAt >= WEATHER_REFRESH_MS)) {
     fetchNycWeather();
   }
@@ -1759,24 +1760,26 @@ function ensureAmbientMaster(ctx) {
   return ambientMaster;
 }
 
-function stopAmbientLayer(id) {
+function stopAmbientLayer(id, immediate = false) {
   const node = ambientNodes.get(id);
   if (!node) return;
   ambientNodes.delete(id);
   clearTimeout(node.stopTimer);
-  try {
-    const ctx = audioCtx;
-    if (ctx) {
-      const now = ctx.currentTime;
-      node.gain.gain.cancelScheduledValues(now);
-      node.gain.gain.setValueAtTime(node.gain.gain.value, now);
-      node.gain.gain.linearRampToValueAtTime(0, now + 0.18);
-      node.stopTimer = setTimeout(() => {
-        try { node.src.stop(); node.src.disconnect(); node.gain.disconnect(); } catch {}
-      }, 210);
-      return;
-    }
-  } catch {}
+  if (!immediate && sleepScale > 0.001) {
+    try {
+      const ctx = audioCtx;
+      if (ctx) {
+        const now = ctx.currentTime;
+        node.gain.gain.cancelScheduledValues(now);
+        node.gain.gain.setValueAtTime(node.gain.gain.value, now);
+        node.gain.gain.linearRampToValueAtTime(0, now + 0.18);
+        node.stopTimer = setTimeout(() => {
+          try { node.src.stop(); node.src.disconnect(); node.gain.disconnect(); } catch {}
+        }, 210);
+        return;
+      }
+    } catch {}
+  }
   try { node.src.stop(); node.src.disconnect(); node.gain.disconnect(); } catch {}
 }
 
@@ -1922,6 +1925,11 @@ ui.ambientDialog.querySelectorAll("[data-preset]").forEach((btn) => {
 });
 ui.ambientDialog.addEventListener("close", () => {
   ui.ambientBtn.setAttribute("aria-expanded", "false");
+  // Previewing sliders while paused stops cleanly as soon as the mixer closes.
+  if (!playing && ambientAudition) {
+    ambientAudition = false;
+    syncAmbientAll();
+  }
   wake();
 });
 ui.ambientDialog.addEventListener("click", (e) => { if (e.target === ui.ambientDialog) ui.ambientDialog.close(); });
@@ -1929,20 +1937,27 @@ ui.ambientDialog.addEventListener("click", (e) => { if (e.target === ui.ambientD
 // ------------------------------------------------------- focus & sleep timer ---
 
 const SLEEP_FADE_S = 120;
+const SLEEP_DESC = isIOS
+  ? "Dims scene & fades ambient in final 2m, then pauses"
+  : "Fades audio & dims scene in final 2m";
 let timerTab = "focus";
+let focusWorkMinutes = 25;
 let focusMinutes = 25;
 let focusIsBreak = false;
 let focusTotalS = focusMinutes * 60;
 let focusLeftS = focusTotalS;
 let focusRunning = false;
+let focusEndsAt = 0; // wall-clock deadline so hidden-tab timer throttling never slows countdowns
 
 let sleepMinutes = 30;
 let sleepTotalS = sleepMinutes * 60;
 let sleepLeftS = sleepTotalS;
 let sleepRunning = false;
+let sleepEndsAt = 0;
 
 let timerInterval = null;
 let wakeLock = null;
+let lastRingOffset = "";
 
 async function syncWakeLock() {
   if (!("wakeLock" in navigator)) return;
@@ -1997,33 +2012,80 @@ function renderTimerUI() {
   ui.focusToggle.textContent = focusRunning ? "Pause" : (focusLeftS < focusTotalS ? "Resume" : (focusIsBreak ? "Start Break" : "Start Focus"));
   ui.focusReset.disabled = !focusRunning && focusLeftS === focusTotalS;
 
+  ui.timerDialog.querySelectorAll("[data-focus-min]").forEach((b) => {
+    const isBreakBtn = b.dataset.break === "true";
+    b.classList.toggle("active", isBreakBtn === focusIsBreak && Number(b.dataset.focusMin) === focusMinutes);
+  });
+
   ui.sleepClock.textContent = fmt(sleepLeftS);
   ui.sleepPhase.textContent = sleepRunning
-    ? (sleepLeftS <= Math.min(SLEEP_FADE_S, sleepTotalS * 0.25) ? "Gently fading out…" : "Fades audio & dims scene in final 2m")
-    : "Fades audio & dims scene in final 2m";
+    ? (sleepLeftS <= Math.min(SLEEP_FADE_S, sleepTotalS * 0.25) ? "Gently fading out…" : SLEEP_DESC)
+    : SLEEP_DESC;
   ui.sleepToggle.textContent = sleepRunning ? "Cancel Sleep" : "Start Sleep";
 
   const focusActive = focusRunning || focusLeftS < focusTotalS;
   const anyActive = focusRunning || sleepRunning;
   ui.timerBtn.classList.toggle("active", anyActive);
 
+  let nextOffset = "100";
   if (focusActive) {
     const pct = Math.max(0, Math.min(100, ((focusTotalS - focusLeftS) / Math.max(1, focusTotalS)) * 100));
+    nextOffset = (100 - Math.round(pct * 2) / 2).toFixed(1);
     ui.fabWrap.classList.add("ring-on");
-    ui.fabWrap.style.setProperty("--ring-offset", (100 - pct).toFixed(2));
     ui.timerReadout.textContent = focusIsBreak ? `Break ${fmt(focusLeftS)}` : fmt(focusLeftS);
     ui.timerReadout.hidden = false;
   } else if (sleepRunning) {
     const pct = Math.max(0, Math.min(100, ((sleepTotalS - sleepLeftS) / Math.max(1, sleepTotalS)) * 100));
+    nextOffset = (100 - Math.round(pct * 2) / 2).toFixed(1);
     ui.fabWrap.classList.add("ring-on");
-    ui.fabWrap.style.setProperty("--ring-offset", (100 - pct).toFixed(2));
     ui.timerReadout.textContent = `☾ ${fmt(sleepLeftS)}`;
     ui.timerReadout.hidden = false;
   } else {
     ui.fabWrap.classList.remove("ring-on");
-    ui.fabWrap.style.setProperty("--ring-offset", "100");
     ui.timerReadout.hidden = true;
   }
+  if (nextOffset !== lastRingOffset) {
+    lastRingOffset = nextOffset;
+    ui.fabWrap.style.setProperty("--ring-offset", nextOffset);
+  }
+}
+
+function tickTimers() {
+  const now = Date.now();
+  if (focusRunning) {
+    focusLeftS = Math.max(0, Math.ceil((focusEndsAt - now) / 1000));
+    if (focusLeftS === 0) {
+      focusRunning = false;
+      focusEndsAt = 0;
+      playFocusChime();
+      const wasBreak = focusIsBreak;
+      toast(wasBreak ? "Break complete · Ready to focus" : "Focus complete · Time for a 5m break", 4000);
+      focusIsBreak = !wasBreak;
+      focusMinutes = focusIsBreak ? 5 : focusWorkMinutes;
+      focusTotalS = focusMinutes * 60;
+      focusLeftS = focusTotalS;
+      syncWakeLock();
+    }
+  }
+  if (sleepRunning) {
+    sleepLeftS = Math.max(0, Math.ceil((sleepEndsAt - now) / 1000));
+    const fadeS = Math.min(SLEEP_FADE_S, sleepTotalS * 0.25);
+    if (sleepLeftS === 0) {
+      sleepRunning = false;
+      sleepEndsAt = 0;
+      // Stop ambient nodes immediately while sleepScale is still 0 so restoring scale never blips.
+      AMBIENT_LAYERS.forEach((l) => stopAmbientLayer(l.id, true));
+      pause();
+      setSleepVisuals(0, 1);
+      sleepLeftS = sleepTotalS;
+      toast("Sleep timer finished", 3000);
+    } else if (sleepLeftS <= fadeS) {
+      const ratio = sleepLeftS / Math.max(1, fadeS);
+      setSleepVisuals((1 - ratio) * 0.78, ratio * ratio);
+    }
+  }
+  renderTimerUI();
+  ensureTimerTick();
 }
 
 function ensureTimerTick() {
@@ -2033,38 +2095,7 @@ function ensureTimerTick() {
     return;
   }
   if (timerInterval) return;
-  timerInterval = setInterval(() => {
-    if (focusRunning) {
-      focusLeftS = Math.max(0, focusLeftS - 1);
-      if (focusLeftS === 0) {
-        focusRunning = false;
-        playFocusChime();
-        const wasBreak = focusIsBreak;
-        toast(wasBreak ? "Break complete · Ready to focus" : "Focus complete · Time for a 5m break", 4000);
-        focusIsBreak = !wasBreak;
-        focusMinutes = focusIsBreak ? 5 : 25;
-        focusTotalS = focusMinutes * 60;
-        focusLeftS = focusTotalS;
-        syncWakeLock();
-      }
-    }
-    if (sleepRunning) {
-      sleepLeftS = Math.max(0, sleepLeftS - 1);
-      const fadeS = Math.min(SLEEP_FADE_S, sleepTotalS * 0.25);
-      if (sleepLeftS === 0) {
-        sleepRunning = false;
-        pause();
-        setSleepVisuals(0, 1);
-        sleepLeftS = sleepTotalS;
-        toast("Sleep timer finished", 3000);
-      } else if (sleepLeftS <= fadeS) {
-        const ratio = sleepLeftS / Math.max(1, fadeS);
-        setSleepVisuals((1 - ratio) * 0.78, ratio * ratio);
-      }
-    }
-    renderTimerUI();
-    ensureTimerTick();
-  }, 1000);
+  timerInterval = setInterval(tickTimers, 1000);
 }
 
 function setTimerTab(tab) {
@@ -2093,11 +2124,12 @@ ui.tabSleep.addEventListener("click", () => setTimerTab("sleep"));
 ui.timerDialog.querySelectorAll("[data-focus-min]").forEach((btn) => {
   btn.addEventListener("click", () => {
     focusRunning = false;
+    focusEndsAt = 0;
     focusMinutes = Number(btn.dataset.focusMin) || 25;
     focusIsBreak = btn.dataset.break === "true";
+    if (!focusIsBreak) focusWorkMinutes = focusMinutes;
     focusTotalS = focusMinutes * 60;
     focusLeftS = focusTotalS;
-    ui.timerDialog.querySelectorAll("[data-focus-min]").forEach((b) => b.classList.toggle("active", b === btn));
     ensureTimerTick();
     syncWakeLock();
     renderTimerUI();
@@ -2105,8 +2137,15 @@ ui.timerDialog.querySelectorAll("[data-focus-min]").forEach((btn) => {
 });
 
 ui.focusToggle.addEventListener("click", () => {
-  focusRunning = !focusRunning;
-  if (focusRunning && !playing && albums.length) play();
+  if (focusRunning) {
+    focusLeftS = Math.max(0, Math.ceil((focusEndsAt - Date.now()) / 1000));
+    focusRunning = false;
+    focusEndsAt = 0;
+  } else {
+    focusRunning = true;
+    focusEndsAt = Date.now() + focusLeftS * 1000;
+    if (!playing && albums.length) play();
+  }
   ensureTimerTick();
   syncWakeLock();
   renderTimerUI();
@@ -2114,6 +2153,7 @@ ui.focusToggle.addEventListener("click", () => {
 
 ui.focusReset.addEventListener("click", () => {
   focusRunning = false;
+  focusEndsAt = 0;
   focusLeftS = focusTotalS;
   ensureTimerTick();
   syncWakeLock();
@@ -2126,7 +2166,10 @@ ui.timerDialog.querySelectorAll("[data-sleep-min]").forEach((btn) => {
     sleepTotalS = sleepMinutes * 60;
     sleepLeftS = sleepTotalS;
     ui.timerDialog.querySelectorAll("[data-sleep-min]").forEach((b) => b.classList.toggle("active", b === btn));
-    if (sleepRunning) setSleepVisuals(0, 1);
+    if (sleepRunning) {
+      sleepEndsAt = Date.now() + sleepLeftS * 1000;
+      setSleepVisuals(0, 1);
+    }
     renderTimerUI();
   });
 });
@@ -2134,6 +2177,7 @@ ui.timerDialog.querySelectorAll("[data-sleep-min]").forEach((btn) => {
 ui.sleepToggle.addEventListener("click", () => {
   if (sleepRunning) {
     sleepRunning = false;
+    sleepEndsAt = 0;
     sleepLeftS = sleepTotalS;
     setSleepVisuals(0, 1);
     toast("Sleep timer cancelled");
@@ -2141,6 +2185,7 @@ ui.sleepToggle.addEventListener("click", () => {
     sleepRunning = true;
     sleepTotalS = sleepMinutes * 60;
     sleepLeftS = sleepTotalS;
+    sleepEndsAt = Date.now() + sleepLeftS * 1000;
     if (!playing && albums.length) play();
     toast(`Sleep timer · ${sleepMinutes}m`);
   }

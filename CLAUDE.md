@@ -44,7 +44,7 @@ Mac                                         Pi (Raspberry Pi OS trixie, arm64)
 | `deploy.sh` | `--setup` runs install.sh over SSH. `--media` syncs music, art and video. Always syncs `web/` |
 | `scripts/make-video.sh` | One video → `build/video/<name>/NN.mp4` parts + `poster.jpg` |
 | `scripts/make-scenes.sh` | Runs make-video.sh for each video in `backgrounds/` that has no poster yet |
-| `scripts/make-ambient.sh` | Encodes each audio file in `ambient/` into a seamless 60 s equal-power crossfaded `.m4a` loop in `build/ambient/` |
+| `scripts/make-ambient.sh` | Encodes each audio file in `ambient/` into a loudness-normalized (-20 LUFS), seamless 60 s equal-power crossfaded `.m4a` loop in `build/ambient/` |
 
 ## How the pieces fit
 
@@ -178,12 +178,17 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   mixing works on iOS/iPadOS too, without touching `<audio>`). If a layer has no file on the
   Pi, `buildSynthAmbientBuffer()` generates a seamless 4 s Web Audio buffer fallback. Zero
   audio nodes run when all sliders are `0`, muted, or paused.
-- **focus & sleep timer:** 2-tab popover `<dialog id="timer-dialog">` (`T` key). **Focus**
-  (Pomodoro) draws `#fab-ring` around the Play FAB with a `#timer-readout` badge, requests
-  optional `navigator.wakeLock` while active, and plays a two-tone harmonic `playFocusChime()`
-  on completion. **Sleep** smoothly ramps `sleepScale` (music + ambient) and `--sleep-dim`
-  over the final 2 minutes, then pauses playback cleanly. A single 1 s `timerInterval` runs
-  only while Focus or Sleep is active (0 idle timers otherwise).
+- **focus & sleep timer:** 2-tab popover `<dialog id="timer-dialog">` (`T` key). Both
+  timers compute remaining time against wall-clock deadlines (`focusEndsAt`, `sleepEndsAt`,
+  re-synced on `visibilitychange`) so browser background throttling never slows them down.
+  **Focus** (Pomodoro, preserving the user's chosen work duration across breaks) draws
+  `#fab-ring` around the Play FAB (stepped without continuous CSS transitions so paused CPU
+  stays ~2 ms/s), requests optional `navigator.wakeLock` while active, and plays a two-tone
+  harmonic `playFocusChime()` on completion. **Sleep** smoothly ramps `sleepScale` (music on
+  non-iOS + ambient everywhere) and `--sleep-dim` over the final 2 minutes, stops ambient
+  layers immediately while silent so there's no end blip, then pauses playback cleanly. A
+  single 1 s `timerInterval` runs only while Focus or Sleep is active (0 idle timers
+  otherwise).
 - **toast / shortcuts / boot:** keys are Space, N/→, P/←, S, L, Q, A, T, M, X, V, F, Z and ?
   (the `?` overlay lists them; keep it, README and this list in sync). `boot()` applies the
   default colours, then loads config, library, scenes and ambient listings in parallel,

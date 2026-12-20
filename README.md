@@ -80,8 +80,10 @@ pill announces it. Live Manhattan weather (°C) comes from Open-Meteo, stays hid
 when offline, and can be turned off completely by setting `"weather": false` in
 `web/config.json`.
 
-- **iPhone/iPad:** iOS doesn't let web pages set the volume, so tracks change with a short
-  gap instead of a crossfade (mute still works). Playback continues with the screen locked.
+- **iPhone/iPad:** iOS doesn't let web pages set `<audio>` volume, so tracks change with a
+  short gap instead of a crossfade (mute still works), and the Sleep timer fades the
+  ambient layers and dims the scene over the final 2 minutes before pausing the music
+  (rather than fading the music volume). Playback continues with the screen locked.
 - **Android and desktop:** 4-second crossfades.
 - **Data:** video streams at about 580 MB per hour. With Data Saver on, the player loops a
   single part. Video pauses when the page isn't visible, and nothing downloads while it's
