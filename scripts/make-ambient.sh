@@ -30,6 +30,7 @@ echo "Encoding ${#todo[@]} ambient loop(s) (${fade_s}s crossfade):"
 for f in "${todo[@]}"; do
   name="$(slug "$f")"
   out="$out_dir/$name.m4a"
+  tmp="$out_dir/.$name.tmp.m4a"
   dur="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f" | awk '{printf "%d", $1}')"
   # Skip 30s intro when the source is long enough; otherwise start at 0 and fit the loop cleanly.
   skip=30
@@ -40,6 +41,12 @@ for f in "${todo[@]}"; do
   else
     l=180
   fi
+  # Encode continuous textures (rain/vinyl) as mono to halve decoded RAM on iOS/iPadOS.
+  if [[ "$name" == "rain" || "$name" == "vinyl" ]]; then
+    ch=1; br=96k
+  else
+    ch=2; br=128k
+  fi
   xf="$fade_s"
   if (( dur < skip + l + xf )); then
     skip=0
@@ -47,7 +54,8 @@ for f in "${todo[@]}"; do
       l=$(( dur > xf * 2 ? dur - xf : dur ))
     fi
   fi
-  echo "  ==> $(basename "$f") -> build/ambient/$name.m4a (skip ${skip}s, loop ${l}s, -20 LUFS)"
+  echo "  ==> $(basename "$f") -> build/ambient/$name.m4a (skip ${skip}s, loop ${l}s, ${ch}ch ${br}, -20 LUFS)"
+  rm -f "$tmp"
   if (( dur >= l + xf && l > xf )); then
     body=$(( l - xf ))
     total=$(( l + xf ))
@@ -62,11 +70,12 @@ for f in "${todo[@]}"; do
 [seam][body]concat=n=2:v=0:a=1[out]"
     ffmpeg -v error -y -ss "$skip" -t "$total" -i "$f" \
       -filter_complex "$filter" -map "[out]" \
-      -c:a aac -b:a 128k -ar 44100 -ac 2 -movflags +faststart "$out"
+      -c:a aac -b:a "$br" -ar 44100 -ac "$ch" -movflags +faststart "$tmp"
   else
     ffmpeg -v error -y -i "$f" -af "loudnorm=I=-20:TP=-2:LRA=7" \
-      -c:a aac -b:a 128k -ar 44100 -ac 2 -movflags +faststart "$out"
+      -c:a aac -b:a "$br" -ar 44100 -ac "$ch" -movflags +faststart "$tmp"
   fi
+  mv -f "$tmp" "$out"
 done
 
 echo

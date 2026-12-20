@@ -34,7 +34,8 @@ ffmpeg -hide_banner -loglevel warning -stats -y \
   -segment_format_options movflags=+faststart \
   "$out_dir/%02d.mp4"
 
-ffmpeg -hide_banner -loglevel error -y -ss 5 -i "$out_dir/00.mp4" -frames:v 1 -q:v 4 "$out_dir/poster.jpg"
+poster_ss=$(( part >= 6 ? 5 : 0 ))
+ffmpeg -hide_banner -loglevel error -y -ss "$poster_ss" -i "$out_dir/00.mp4" -frames:v 1 -q:v 4 "$out_dir/poster.jpg"
 
 ls -lh "$out_dir" | tail -n +2
 du -sh "$out_dir"

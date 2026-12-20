@@ -28,6 +28,7 @@ if ((${#leftovers[@]})); then
 fi
 
 log "Installing Caddy"
+apt-get update -qq >/dev/null
 apt-get install -y -qq caddy >/dev/null
 
 log "Creating $ROOT (owned by $OWNER so deploys need no sudo)"
