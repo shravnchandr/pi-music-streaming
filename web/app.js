@@ -631,7 +631,7 @@ const advance = (opts) => (busy ? undefined : start(nextTrack(), opts));
 function previous() {
   const d = deck();
   if (!current || busy) return;
-  if (d.currentTime > 3 || !history.length) { d.currentTime = 0; return; }
+  if (d.currentTime > 3 || !history.length) { d.currentTime = 0; renderProgress(); return; }
   queue.unshift(current);
   if (!playing) setPlaying(true);
   start(history.pop(), { crossfade: true, record: false });
@@ -1032,7 +1032,7 @@ function finishVinylDrag(cancelled = false) {
       ui.vinylDrag.style.transform = "";
       ui.vinylDrag.style.opacity = "1";
       if (swipeRight) previous();
-      else { if (!playing) setPlaying(true); advance({ crossfade: true }); }
+      else if (!busy) { if (!playing) setPlaying(true); advance({ crossfade: true }); }
     }, 180);
   } else if (!cancelled && Math.abs(dragDX) < 8) {
     ui.vinylDrag.style.transform = "";
@@ -2026,18 +2026,18 @@ function renderTimerUI() {
     : SLEEP_DESC;
   ui.sleepToggle.textContent = sleepRunning ? "Cancel Sleep" : "Start Sleep";
 
-  const focusActive = focusRunning || focusLeftS < focusTotalS;
+  const focusPausedMid = !focusRunning && focusLeftS < focusTotalS;
   const anyActive = focusRunning || sleepRunning;
   ui.timerBtn.classList.toggle("active", anyActive);
 
   let nextPct = "0";
-  if (focusActive) {
+  if (focusRunning) {
     const pct = Math.max(0, Math.min(100, ((focusTotalS - focusLeftS) / Math.max(1, focusTotalS)) * 100));
     nextPct = (Math.round(pct * 2) / 2).toFixed(1);
     ui.fabWrap.classList.add("ring-on");
     ui.timerReadout.textContent = focusIsBreak ? `Break ${fmt(focusLeftS)}` : fmt(focusLeftS);
     ui.timerReadout.hidden = false;
-    ui.standbyTimerLabel.textContent = focusIsBreak ? "Break" : (focusRunning ? "Focus" : "Focus · Paused");
+    ui.standbyTimerLabel.textContent = focusIsBreak ? "Break" : "Focus";
     ui.standbyTimerTime.textContent = sleepRunning ? `${fmt(focusLeftS)}  ·  ☾ ${fmt(sleepLeftS)}` : fmt(focusLeftS);
     ui.standbyTimer.hidden = false;
   } else if (sleepRunning) {
@@ -2048,6 +2048,15 @@ function renderTimerUI() {
     ui.timerReadout.hidden = false;
     ui.standbyTimerLabel.textContent = "Sleep";
     ui.standbyTimerTime.textContent = `☾ ${fmt(sleepLeftS)}`;
+    ui.standbyTimer.hidden = false;
+  } else if (focusPausedMid) {
+    const pct = Math.max(0, Math.min(100, ((focusTotalS - focusLeftS) / Math.max(1, focusTotalS)) * 100));
+    nextPct = (Math.round(pct * 2) / 2).toFixed(1);
+    ui.fabWrap.classList.add("ring-on");
+    ui.timerReadout.textContent = focusIsBreak ? `Break ${fmt(focusLeftS)}` : fmt(focusLeftS);
+    ui.timerReadout.hidden = false;
+    ui.standbyTimerLabel.textContent = focusIsBreak ? "Break · Paused" : "Focus · Paused";
+    ui.standbyTimerTime.textContent = fmt(focusLeftS);
     ui.standbyTimer.hidden = false;
   } else {
     ui.fabWrap.classList.remove("ring-on");
@@ -2247,7 +2256,7 @@ function toggleFullscreen() {
 }
 
 ui.play.addEventListener("click", togglePlay);
-ui.next.addEventListener("click", () => { if (!playing) setPlaying(true); advance({ crossfade: true }); });
+ui.next.addEventListener("click", () => { if (busy) return; if (!playing) setPlaying(true); advance({ crossfade: true }); });
 ui.prev.addEventListener("click", previous);
 ui.mute.addEventListener("click", toggleMute);
 
@@ -2289,7 +2298,7 @@ if ("mediaSession" in navigator) {
   const ms = navigator.mediaSession;
   ms.setActionHandler("play", play);
   ms.setActionHandler("pause", pause);
-  ms.setActionHandler("nexttrack", () => { if (!playing) setPlaying(true); advance(); });
+  ms.setActionHandler("nexttrack", () => { if (busy) return; if (!playing) setPlaying(true); advance(); });
   ms.setActionHandler("previoustrack", previous);
 }
 

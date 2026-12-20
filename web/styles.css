@@ -781,7 +781,11 @@ body.has-cover .vinyl-fallback { display: none; }
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: all 0.52s var(--spring-bouncy), background 0.3s var(--effects), color 0.3s var(--effects);
+  transition:
+    transform 0.52s var(--spring-bouncy),
+    border-radius 0.52s var(--spring-bouncy),
+    background 0.25s var(--effects),
+    color 0.25s var(--effects);
 }
 .m3-tb-btn:hover:not(:disabled) { background: var(--surface-high); transform: scale(1.05); }
 .m3-tb-btn:active:not(:disabled) { transform: scale(0.86); border-radius: 16px; }
@@ -1087,13 +1091,17 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   font-size: 0.92rem;
   font-weight: 700;
   color: var(--on-surface);
-  transition: all 0.4s var(--spring-snappy);
+  transition:
+    transform 0.4s var(--spring-snappy),
+    border-radius 0.4s var(--spring-snappy),
+    background 0.25s var(--effects),
+    color 0.25s var(--effects);
 }
 .list button:hover { background: var(--surface-high); transform: translateX(3px); }
 .list button[aria-current="true"] {
   background: var(--primary);
   color: var(--on-primary);
-  border-radius: 999px;
+  border-radius: 26px;
 }
 .list .count {
   font-size: 0.78rem;
@@ -1260,7 +1268,10 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   color: var(--on-surface);
   font-size: 0.76rem;
   font-weight: 750;
-  transition: all 0.45s var(--spring-bouncy);
+  transition:
+    transform 0.45s var(--spring-bouncy),
+    background 0.25s var(--effects),
+    color 0.25s var(--effects);
 }
 .liner-fav-btn:hover { background: var(--surface-bright); transform: scale(1.04); }
 .liner-fav-btn:active { transform: scale(0.92); }
@@ -1281,7 +1292,10 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   font-size: 0.82rem;
   font-weight: 800;
   color: var(--on-surface-var);
-  transition: all 0.45s var(--spring-bouncy);
+  transition:
+    transform 0.4s var(--spring-bouncy),
+    background 0.28s var(--effects),
+    color 0.28s var(--effects);
 }
 .liner-tabs button.active { background: var(--primary); color: var(--on-primary); }
 
@@ -1320,7 +1334,6 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   transform-origin: bottom right;
 }
 .tool-dialog[open] { animation: pop-up 0.48s var(--spring-bouncy); }
-@keyframes pop-up { from { opacity: 0; transform: translateY(16px) scale(0.9); } }
 
 .tool-sheet {
   padding: 1rem 1.05rem 1.1rem;
@@ -1371,7 +1384,10 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   color: var(--on-surface-var);
   font-size: 0.78rem;
   font-weight: 750;
-  transition: all 0.4s var(--spring-bouncy);
+  transition:
+    transform 0.4s var(--spring-bouncy),
+    background 0.25s var(--effects),
+    color 0.25s var(--effects);
 }
 .preset-chip:hover { background: var(--surface-bright); color: var(--on-surface); transform: scale(1.03); }
 .preset-chip:active { transform: scale(0.93); }
@@ -1448,6 +1464,11 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   opacity: 0;
   cursor: pointer;
 }
+.amb-slider-wrap:has(.amb-range:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
+  border-radius: 999px;
+}
 
 .timer-panel {
   display: flex;
@@ -1486,7 +1507,11 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   font-size: 0.88rem;
   font-weight: 780;
   padding: 0 1.1rem;
-  transition: all 0.42s var(--spring-bouncy);
+  transition:
+    transform 0.42s var(--spring-bouncy),
+    background 0.25s var(--effects),
+    color 0.25s var(--effects),
+    opacity 0.25s var(--effects);
 }
 .m3-filled-btn {
   flex: 1;
@@ -1510,7 +1535,7 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
       max(1rem, env(safe-area-inset-bottom))
       max(1rem, env(safe-area-inset-left));
   }
-  .m3-station-btn { height: 42px; padding: 0 11px 0 13px; font-size: 0.86rem; max-width: 60vw; }
+  .m3-station-btn { height: 42px; border-radius: 21px; padding: 0 11px 0 13px; font-size: 0.86rem; max-width: 60vw; }
   .clock-digits { font-size: 2.35rem; }
   #scene-badge { display: none; }
   .bottom-dock { gap: 0.85rem; }
@@ -1522,9 +1547,9 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   .artist { font-size: 0.9rem; }
   .m3-toolbar-cluster { width: 100%; justify-content: space-between; gap: 8px; }
   .m3-floating-toolbar { flex: 1; justify-content: space-between; height: 56px; padding: 5px; gap: 2px; }
-  .bg-item { width: 40px; height: 44px; }
+  .bg-item { width: 40px; height: 44px; border-radius: 22px; }
   .bg-item:active:not(:disabled) { width: 48px; }
-  .m3-tb-btn { min-width: 38px; height: 44px; padding: 0 7px; gap: 3px; }
+  .m3-tb-btn { min-width: 38px; height: 44px; border-radius: 22px; padding: 0 7px; gap: 3px; }
   .tb-divider { height: 20px; margin: 0 1px; }
   .m3-progress { gap: 10px; }
   .prog-time { font-size: 0.78rem; min-width: 2.5rem; }
@@ -1582,9 +1607,9 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   }
   .m3-toolbar-cluster { gap: 6px; }
   .m3-floating-toolbar { height: 50px; padding: 4px; gap: 1px; }
-  .bg-item { width: 34px; height: 40px; }
+  .bg-item { width: 34px; height: 40px; border-radius: 20px; }
   .bg-item:active:not(:disabled) { width: 42px; }
-  .m3-tb-btn { min-width: 32px; height: 40px; padding: 0 4px; gap: 2px; }
+  .m3-tb-btn { min-width: 32px; height: 40px; border-radius: 20px; padding: 0 4px; gap: 2px; }
   .bg-item svg, .m3-tb-btn svg { width: 18px; height: 18px; }
   .tb-badge { min-width: 15px; height: 15px; padding: 0 3px; font-size: 0.62rem; }
   .tb-divider { display: none; }
