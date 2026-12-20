@@ -84,7 +84,7 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
 - **state:** current `station` (`ALL`, `NYC`, `FAVS`, or album name), a shuffled `queue`,
   `history` (up to 100 entries), `favorites` (Set of track `src` paths) and `current`.
   `store` wraps localStorage under the `lofi.` prefix (`station`, `scene`,
-  `muted`, `video`, `favorites`, `sfx`, `ambient`, `ambientOn`) in try/catch. `ensureQueue(min)` tops up `queue`
+  `muted`, `video`, `favorites`, `sfx`, `ambient`, `ambientOn`, `lastTrack`) in try/catch. `ensureQueue(min)` tops up `queue`
   for Up Next display without disturbing already-queued tracks.
 - **volume:** two audio decks. Each has a `level` (fade position); `fade()` is an
   equal-power (sin/cos) ramp on desktop/Android. There is no in-app volume slider (device
@@ -123,13 +123,15 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   everything, the cover and colours (`showCover()` → theme), the record's drop-in
   animation, and Media Session metadata (cover first, then the scene poster). The record
   spins with a CSS animation (`.vinyl-disc`, paused by `body.paused`), not JS.
-- **favorites, vinyl gestures & liner:** `toggleFavorite()` (double-tap vinyl, `L`, or
-  liner button) saves track `src` paths in `lofi.favorites`, pops M3E shape burst particles
+- **favorites, vinyl gestures & liner:** `toggleFavorite()` (clickable `#fav-btn` beside the
+  title, double-tap vinyl, `L`, liner hero button, or inline `.liner-row-fav` buttons on Up
+  Next / Recent rows) saves track `src` paths in `lofi.favorites`, pops M3E shape burst particles
   (skipped on reduced motion), lights `#vinyl-fav-pip`, and exposes a `Favorites` station
   (`FAVS`) in the picker and `S` cycle whenever non-empty. Pointer drag on `#vinyl-stage`
   swipes left/right to skip/prev (guarded against `hud-soft` and `swallowClickUntil`), while
   a single tap or clicking `#now` (`Q`) opens `<dialog id="liner">` with a CSS-spinning disc,
-  Favorite toggle, and **Up Next** / **Recent** track lists.
+  Favorite toggle, and **Up Next** / **Recent** track lists. `attachSheetSwipe()` adds native
+  swipe-down-to-dismiss touch gestures to all 5 mobile bottom sheets at `≤720px`.
 - **nyc weather & mood:** `fetchNycWeather()` queries Open-Meteo (Manhattan 40.7128° N,
   74.0060° W, Celsius, every 15 min when visible) unless `config.weather === false`, to
   display `#weather-badge` (`NYC · 7°C 🌧`) and inform **Auto NYC Mood** (`NYC` station).
@@ -163,7 +165,9 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
     down for 3.2 s.
 - **soften hud (zen) & standby clock:** after `zenAfterSeconds` (7) of no input while playing,
   `enterSoften()` adds `body.hud-soft`: all of `main` fades to 20% opacity, `.clock-corner`
-  hides, `#standby` (oversized `Roboto Flex` desk clock + weather/scene caption) springs in
+  hides, `#standby` (oversized `Roboto Flex` desk clock, date `#standby-date`, weather/scene
+  caption `#standby-meta` with Manhattan local time when away from `America/New_York`, M3E
+  timer bar `#standby-timer`, and brief 3.8 s track-change reveal `#standby-track`) springs in
   centered over the NYC sky, the scrim lightens and the cursor hides. Any pointer, touch,
   wheel or key input calls `wake()`.
   A tap on the faded HUD only wakes it: `main` has `pointer-events: none` while faded
@@ -198,7 +202,8 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   `seekbackward`/`seekforward` so iOS keeps Previous/Next track buttons on the lock screen)
   and syncs lock-screen progress via `syncMediaPosition()`. `boot()` applies the
   default colours, then loads config, library, scenes and ambient listings in parallel,
-  falls back to `ALL`/`AUTO` if a saved choice no longer exists, and retries every 5 s if
+  falls back to `ALL`/`AUTO` if a saved choice no longer exists, restores `lofi.lastTrack`
+  into the paused UI without pre-downloading audio, and retries every 5 s if
   the Pi is unreachable.
 
 ## Working on it

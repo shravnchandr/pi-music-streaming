@@ -203,6 +203,15 @@ body.hud-soft .standby-clock {
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65), 0 14px 48px rgba(0, 0, 0, 0.58);
   transition: color 0.55s var(--effects);
 }
+.standby-date {
+  margin: -0.1rem 0 0;
+  font-size: clamp(0.88rem, 1.8vw, 1.1rem);
+  font-weight: 740;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.86);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65);
+}
 .standby-meta {
   margin: 0;
   padding: 0.36rem 0.95rem;
@@ -293,6 +302,28 @@ body.hud-soft .standby-clock {
 }
 .standby-timer[data-at="start"] .standby-timer-active { display: none; }
 .standby-timer[data-at="end"] .standby-timer-rest { display: none; }
+
+/* Brief track reveal on track change while in zen StandBy mode */
+.standby-track {
+  margin: 0.1rem 0 0;
+  max-width: min(32rem, 84vw);
+  padding: 0.34rem 0.9rem;
+  border-radius: 999px;
+  background: rgba(14, 12, 18, 0.5);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 0.84rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transform: translateY(8px) scale(0.95);
+  transition: opacity 0.45s var(--effects), transform 0.6s var(--spring-bouncy);
+}
+.standby-track.show { opacity: 1; transform: translateY(0) scale(1); }
+.standby-track span { color: var(--hero-sub); font-weight: 600; }
 
 button {
   font: inherit;
@@ -710,8 +741,15 @@ body.paused .vinyl-disc { animation-play-state: paused; }
 }
 .now:hover { transform: translateX(3px); }
 .now:active { transform: scale(0.98); }
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
 .title {
   margin: 0;
+  min-width: 0;
   font-size: clamp(1.55rem, 3.6vw, 2.5rem);
   font-weight: 820;
   font-variation-settings: "wdth" 110;
@@ -723,6 +761,30 @@ body.paused .vinyl-disc { animation-play-state: paused; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.title-fav-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 17px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: rgba(20, 16, 22, 0.38);
+  color: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition:
+    transform 0.42s var(--spring-bouncy),
+    background 0.25s var(--effects),
+    color 0.25s var(--effects);
+}
+.title-fav-btn[hidden] { display: none; }
+.title-fav-btn:hover { background: rgba(20, 16, 22, 0.56); color: #ffffff; transform: scale(1.1); }
+.title-fav-btn:active { transform: scale(0.86); }
+.title-fav-btn[aria-pressed="true"] {
+  background: var(--tertiary);
+  color: var(--on-tertiary);
+}
+.title-fav-btn svg { width: 17px; height: 17px; }
 .artist {
   margin: 0.3rem 0 0;
   font-size: 1rem;
@@ -1329,7 +1391,38 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
 }
 .liner-tabs button.active { background: var(--primary); color: var(--on-primary); }
 
-.liner-list button { padding: 0.48rem 0.7rem 0.48rem 0.5rem; }
+.liner-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.liner-list .liner-play-btn {
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: auto 1fr;
+  padding: 0.48rem 0.6rem 0.48rem 0.5rem;
+}
+.liner-list .liner-row-fav {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 18px;
+  flex: none;
+  display: grid;
+  grid-template-columns: none;
+  place-items: center;
+  color: var(--on-surface-var);
+  opacity: 0.55;
+  transition:
+    transform 0.4s var(--spring-bouncy),
+    background 0.22s var(--effects),
+    color 0.22s var(--effects),
+    opacity 0.22s var(--effects);
+}
+.liner-list .liner-row-fav:hover { background: var(--surface-high); opacity: 1; transform: scale(1.08); }
+.liner-list .liner-row-fav:active { transform: scale(0.86); }
+.liner-list .liner-row-fav[aria-pressed="true"] { color: var(--tertiary); opacity: 1; }
+.liner-list .liner-row-fav svg { width: 17px; height: 17px; }
 .liner-track-info { min-width: 0; display: flex; flex-direction: column; }
 .liner-track-title {
   font-size: 0.88rem;
@@ -1711,6 +1804,13 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   }
   dialog::backdrop { background: rgba(8, 6, 14, 0.42); }
   dialog[open] { animation: sheet-up 0.5s var(--spring-bouncy); }
+  dialog.sheet-dragging { animation: none !important; transition: none !important; }
+  dialog.sheet-spring { transition: transform 0.34s var(--spring-snappy), opacity 0.24s var(--effects); }
+  dialog.sheet-dismiss { transform: translateY(105%) !important; opacity: 0 !important; transition: transform 0.2s ease-in, opacity 0.18s ease-in; }
+  .title-fav-btn { width: 30px; height: 30px; border-radius: 15px; }
+  .title-fav-btn svg { width: 15px; height: 15px; }
+  .standby-date { font-size: 0.8rem; }
+  .standby-track { font-size: 0.78rem; padding: 0.28rem 0.78rem; }
   .sheet::before {
     content: "";
     display: block;

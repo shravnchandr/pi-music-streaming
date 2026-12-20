@@ -14,13 +14,14 @@ const ui = {
   station: $("station"), stationName: $("station-name"), picker: $("picker"),
   stationList: $("station-list"), sceneH: $("scene-h"), sceneList: $("scene-list"),
   sfxToggle: $("sfx-toggle"), weatherBadge: $("weather-badge"), sceneBadge: $("scene-badge"),
-  standbyTime: $("standby-time"), standbyMeta: $("standby-meta"),
+  standbyTime: $("standby-time"), standbyDate: $("standby-date"),
+  standbyMeta: $("standby-meta"), standbyTrack: $("standby-track"),
   standbyTimer: $("standby-timer"), standbyTimerLabel: $("standby-timer-label"), standbyTimerTime: $("standby-timer-time"),
   postcard: $("postcard"), postcardScene: $("postcard-scene"),
   xfadePill: $("xfade-pill"), xfadeSvg: $("xfade-svg"), xfadePath: $("xfade-path"), xfadeLabel: $("xfade-label"),
   vinylStage: $("vinyl-stage"), vinylGlow: $("vinyl-glow"), vinylDrag: $("vinyl-drag"), vinylSpring: $("vinyl-spring"),
   vinylFavPip: $("vinyl-fav-pip"), favBurst: $("fav-burst"), tonearmPivot: $("tonearm-pivot"),
-  now: $("now"), cover: $("cover"), title: $("title"), artist: $("artist"),
+  now: $("now"), cover: $("cover"), title: $("title"), favBtn: $("fav-btn"), artist: $("artist"),
   prev: $("prev"), play: $("play"), next: $("next"),
   seek: $("seek"), progTrack: $("prog-track"), elapsed: $("elapsed"), duration: $("duration"),
   mute: $("mute"), status: $("status"), videoToggle: $("video-toggle"),
@@ -633,6 +634,7 @@ async function start(track, { crossfade = false, record = true, auto = false, re
         if (history.length > 100) history.shift();
       }
       current = track;
+      store.set("lastTrack", track.src);
       showTrack(track, { auto });
       committed = true;
     };
@@ -748,8 +750,10 @@ async function play() {
   setPlaying(true);
   ensureAnalyser();
   if (!current) return advance();
-  if (wasPaused) playNeedleDrop();
   const d = deck();
+  // Restored track on boot has metadata displayed but no audio buffered yet.
+  if (!d.getAttribute("src")) return start(current, { record: false });
+  if (wasPaused) playNeedleDrop();
   decks.forEach((x) => { if (x !== d) stopDeck(x); });
   cancelFade(d);
   d.level = 1;
@@ -761,6 +765,7 @@ function pause() {
   clearTimeout(errorRetryTimer);
   errorRetryTimer = null;
   pendingAdvance = null;
+  hideStandbyTrack();
   setPlaying(false);
   hideActivity();
   decks.forEach((d) => (d === deck() ? (cancelFade(d), d.pause()) : stopDeck(d)));
@@ -893,7 +898,7 @@ document.addEventListener("visibilitychange", () => {
 
 function setStatus(text) { ui.status.textContent = text; }
 
-function showTrack(track, { auto = false } = {}) {
+function showTrack(track, { auto = false, restore = false } = {}) {
   const showAlbum = station === ALL || station === NYC || station === FAVS;
   ui.title.textContent = track.title;
   ui.artist.replaceChildren(document.createTextNode(track.artist || track.album));
@@ -908,14 +913,16 @@ function showTrack(track, { auto = false } = {}) {
   renderFavoriteUI();
   if (ui.liner.open) renderLiner();
 
-  // Expressive spring drop-in for vinyl + text + excited wave splash
-  ui.now.classList.remove("swap");
-  ui.vinylSpring.classList.remove("drop-in");
-  void ui.now.offsetWidth; // restart the animation
-  ui.now.classList.add("swap");
-  ui.vinylSpring.classList.add("drop-in");
+  if (!restore) {
+    // Expressive spring drop-in for vinyl + text
+    ui.now.classList.remove("swap");
+    ui.vinylSpring.classList.remove("drop-in");
+    void ui.now.offsetWidth; // restart the animation
+    ui.now.classList.add("swap");
+    ui.vinylSpring.classList.add("drop-in");
+  }
 
-  ui.seek.disabled = false;
+  ui.seek.disabled = restore;
   seekPct = 0;
   ui.seek.value = "0";
   ui.elapsed.textContent = "00:00";
@@ -925,6 +932,7 @@ function showTrack(track, { auto = false } = {}) {
   if (playing) {
     if (!auto) playNeedleDrop();
     startHaloLoop();
+    if (document.body.classList.contains("hud-soft")) revealStandbyTrack(track);
   }
 
   if ("mediaSession" in navigator) {
@@ -983,10 +991,18 @@ function burstFavoriteShapes() {
 function renderFavoriteUI() {
   const isFav = Boolean(current && favorites.has(current.src));
   ui.vinylFavPip.classList.toggle("on", isFav);
+  ui.favBtn.hidden = !current;
+  ui.favBtn.setAttribute("aria-pressed", String(isFav));
+  ui.favBtn.setAttribute("aria-label", isFav ? "Remove from Favorites" : "Favorite track");
   ui.linerFav.setAttribute("aria-pressed", String(isFav));
   ui.linerFavLabel.textContent = isFav ? "Favorited" : "Favorite";
   ui.linerFav.disabled = !current;
 }
+
+ui.favBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  toggleFavorite();
+});
 
 function toggleFavorite(track = current) {
   if (!track) { toast("Play a track to favorite it"); return; }
@@ -1060,8 +1076,10 @@ function renderLiner() {
 
   ui.linerList.replaceChildren(...items.map(({ track, queueIdx }) => {
     const li = document.createElement("li");
+    li.className = "liner-row";
     const b = document.createElement("button");
     b.type = "button";
+    b.className = "liner-play-btn";
     const info = document.createElement("span");
     info.className = "liner-track-info";
     const tt = document.createElement("span");
@@ -1071,10 +1089,7 @@ function renderLiner() {
     sub.className = "liner-track-sub";
     sub.textContent = track.artist ? `${track.artist} · ${track.album}` : track.album;
     info.append(tt, sub);
-    const mark = document.createElement("span");
-    mark.className = "liner-fav-mark";
-    mark.textContent = favorites.has(track.src) ? "♥" : "";
-    b.append(trackLead(track.album), info, mark);
+    b.append(trackLead(track.album), info);
     b.addEventListener("click", () => {
       if (busy) return; // a track is still loading; start() would ignore this one
       if (queueIdx >= 0) queue.splice(queueIdx, 1);
@@ -1082,7 +1097,18 @@ function renderLiner() {
       if (!playing) setPlaying(true);
       start(track, { crossfade: true });
     });
-    li.append(b);
+    const fav = document.createElement("button");
+    fav.type = "button";
+    fav.className = "liner-row-fav";
+    const isFav = favorites.has(track.src);
+    fav.setAttribute("aria-pressed", String(isFav));
+    fav.setAttribute("aria-label", isFav ? `Remove ${track.title} from Favorites` : `Favorite ${track.title}`);
+    fav.innerHTML = BURST_SVGS[0];
+    fav.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleFavorite(track);
+    });
+    li.append(b, fav);
     return li;
   }));
 }
@@ -1311,13 +1337,25 @@ function nycMoodScenes() {
   return scenes;
 }
 
+/** Formatted HH:MM in America/New_York when the device is in a different time zone; empty if already in NYC time. */
+function nycRemoteTime(date = new Date()) {
+  try {
+    const local = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    const nyc = date.toLocaleTimeString([], { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    return nyc !== local ? nyc : "";
+  } catch { return ""; }
+}
+
 function renderWeather() {
   if (!nycWeather) {
     ui.weatherBadge.hidden = true;
     renderStandbyMeta();
     return;
   }
-  ui.weatherBadge.textContent = `NYC · ${nycWeather.tempC}°C ${nycWeather.icon}`;
+  const nycTime = nycRemoteTime();
+  ui.weatherBadge.textContent = nycTime
+    ? `NYC ${nycTime} · ${nycWeather.tempC}°C ${nycWeather.icon}`
+    : `NYC · ${nycWeather.tempC}°C ${nycWeather.icon}`;
   ui.weatherBadge.hidden = false;
   if (station === NYC) renderStationPill();
   renderStandbyMeta();
@@ -1455,8 +1493,18 @@ function pickStation(choice) {
   if (playing) {
     if (busy) pendingAdvance = { crossfade: true };
     else advance({ crossfade: true });
-  } else if (station !== ALL && station !== NYC && station !== FAVS) showCover(coverFor(station), colorFor(station));
-  else applyTonalScheme(hexToSeed(config.defaultColor));
+  } else {
+    // Clear any paused/restored track from the previous station so Play starts the new station.
+    current = null;
+    stopDeck(deck());
+    ui.title.textContent = "Lofi";
+    ui.artist.textContent = "\u00a0";
+    ui.seek.disabled = true;
+    drawProgress(0);
+    renderFavoriteUI();
+    if (station !== ALL && station !== NYC && station !== FAVS) showCover(coverFor(station), colorFor(station));
+    else showCover(null, config.defaultColor);
+  }
   toast(stationLabel(station));
 }
 
@@ -1528,10 +1576,39 @@ function currentPoster() {
 
 function renderStandbyMeta() {
   const parts = [];
-  if (nycWeather) parts.push(`NYC · ${nycWeather.tempC}°C ${nycWeather.icon}`);
+  const nycTime = nycRemoteTime();
+  if (nycWeather) {
+    parts.push(nycTime
+      ? `NYC ${nycTime} · ${nycWeather.tempC}°C ${nycWeather.icon}`
+      : `NYC · ${nycWeather.tempC}°C ${nycWeather.icon}`);
+  } else if (nycTime) {
+    parts.push(`NYC ${nycTime}`);
+  }
   if (lastSceneLabel) parts.push(lastSceneLabel);
   ui.standbyMeta.textContent = parts.join("  ·  ");
   ui.standbyMeta.hidden = !parts.length;
+}
+
+let standbyTrackTimer;
+function hideStandbyTrack() {
+  clearTimeout(standbyTrackTimer);
+  ui.standbyTrack.classList.remove("show");
+  ui.standbyTrack.setAttribute("aria-hidden", "true");
+}
+
+/** Briefly reveal the new track title & artist under StandBy when tracks change in zen mode. */
+function revealStandbyTrack(track, ms = 3800) {
+  if (!track) return;
+  ui.standbyTrack.replaceChildren(document.createTextNode(track.title));
+  if (track.artist) {
+    const s = document.createElement("span");
+    s.textContent = ` · ${track.artist}`;
+    ui.standbyTrack.append(s);
+  }
+  ui.standbyTrack.classList.add("show");
+  ui.standbyTrack.setAttribute("aria-hidden", "false");
+  clearTimeout(standbyTrackTimer);
+  standbyTrackTimer = setTimeout(hideStandbyTrack, ms);
 }
 
 function setPoster() {
@@ -1767,6 +1844,7 @@ function enterSoften() {
 
 function wake() {
   clearTimeout(softenTimer);
+  hideStandbyTrack();
   document.body.classList.remove("hud-soft");
   if (playing && !isModalOpen()) {
     softenTimer = setTimeout(enterSoften, (config.zenAfterSeconds ?? 7) * 1000);
@@ -1814,17 +1892,26 @@ document.addEventListener("click", (e) => {
 
 let lastNycDaypart = nycDaypart().id;
 let lastTimeStr = "";
+let lastDateStr = "";
 function tickClock() {
   if (document.hidden) return;
-  const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const now = new Date();
+  const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   if (timeStr !== lastTimeStr) {
     lastTimeStr = timeStr;
     ui.clock.textContent = timeStr;
     ui.standbyTime.textContent = timeStr;
+    // Refresh NYC remote clock in weather/StandBy badges on minute rollover when outside NYC.
+    if (nycRemoteTime(now)) renderWeather();
   }
-  const light = isNycDaytime();
+  const dateStr = now.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+  if (dateStr !== lastDateStr) {
+    lastDateStr = dateStr;
+    ui.standbyDate.textContent = dateStr;
+  }
+  const light = isNycDaytime(now);
   if (light !== lastLightMode) applyTonalScheme(currentSeed);
-  const part = nycDaypart().id;
+  const part = nycDaypart(now).id;
   if (part !== lastNycDaypart) {
     lastNycDaypart = part;
     if (station === NYC) {
@@ -2555,6 +2642,75 @@ if ("mediaSession" in navigator) {
   });
 }
 
+/** Swipe down from the top of a mobile bottom sheet (<=720px) to dismiss it smoothly. */
+function attachSheetSwipe(dialog) {
+  let startY = 0;
+  let startX = 0;
+  let startT = 0;
+  let dy = 0;
+  let active = false;
+  let decided = false;
+
+  const resetStyles = () => {
+    dialog.classList.remove("sheet-dragging", "sheet-spring", "sheet-dismiss");
+    dialog.style.transform = "";
+    dialog.style.opacity = "";
+  };
+
+  dialog.addEventListener("close", resetStyles);
+
+  dialog.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1 || !matchMedia("(max-width: 720px)").matches) return;
+    if (e.target instanceof HTMLInputElement && e.target.type === "range") return;
+    if (dialog.scrollTop > 1) return;
+    startY = e.touches[0].clientY;
+    startX = e.touches[0].clientX;
+    startT = performance.now();
+    dy = 0;
+    active = true;
+    decided = false;
+  }, { passive: true });
+
+  dialog.addEventListener("touchmove", (e) => {
+    if (!active || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - startX;
+    dy = e.touches[0].clientY - startY;
+    if (!decided) {
+      if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
+      if (dy <= 0 || Math.abs(dx) > Math.abs(dy)) { active = false; return; }
+      decided = true;
+      dialog.classList.remove("sheet-spring");
+      dialog.classList.add("sheet-dragging");
+    }
+    if (dy > 0) {
+      e.preventDefault();
+      dialog.style.transform = `translateY(${dy.toFixed(1)}px)`;
+      dialog.style.opacity = String(Math.max(0.45, 1 - dy / 420));
+    }
+  }, { passive: false });
+
+  const finish = (cancelled) => {
+    if (!active) return;
+    active = false;
+    if (!decided) return;
+    const elapsed = Math.max(1, performance.now() - startT);
+    const vel = dy / elapsed;
+    dialog.classList.remove("sheet-dragging");
+    if (!cancelled && (dy > 85 || (dy > 36 && vel > 0.55))) {
+      dialog.classList.add("sheet-dismiss");
+      setTimeout(() => { if (dialog.open) dialog.close(); }, 180);
+    } else {
+      dialog.classList.add("sheet-spring");
+      dialog.style.transform = "";
+      dialog.style.opacity = "";
+    }
+  };
+  dialog.addEventListener("touchend", () => finish(false));
+  dialog.addEventListener("touchcancel", () => finish(true));
+}
+
+[ui.picker, ui.liner, ui.ambientDialog, ui.timerDialog, ui.shortcutsDialog].forEach(attachSheetSwipe);
+
 // -------------------------------------------------------------------- boot ---
 
 async function boot() {
@@ -2582,8 +2738,16 @@ async function boot() {
     renderStationPill();
     applyScene();
     fetchNycWeather();
-    if (station !== ALL && station !== NYC && station !== FAVS) showCover(coverFor(station), colorFor(station));
-    else applyTonalScheme(hexToSeed(config.defaultColor));
+    const savedSrc = store.get("lastTrack", null);
+    const restored = savedSrc && tracksFor(station).find((t) => t.src === savedSrc);
+    if (restored) {
+      current = restored;
+      showTrack(restored, { restore: true });
+    } else if (station !== ALL && station !== NYC && station !== FAVS) {
+      showCover(coverFor(station), colorFor(station));
+    } else {
+      applyTonalScheme(hexToSeed(config.defaultColor));
+    }
     renderFavoriteUI();
     if (!albums.length) { setStatus("No music found on the Pi."); return; }
     ui.station.disabled = ui.play.disabled = ui.next.disabled = ui.prev.disabled = false;

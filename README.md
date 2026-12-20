@@ -73,10 +73,11 @@ To redo a scene, delete `build/video/<scene>/` and run `scripts/make-scenes.sh` 
 Tap the station name to choose a station (including **Auto NYC Mood**), pin a scene, or toggle optional vinyl needle-drop
 and favorite sound effects (off by default, or press **X**). Tap the scene badge under the
 clock (or press **C**) to drift straight into a different NYC scene. Swipe the record left or right
-to skip tracks, double-tap it to save a favorite (which unlocks a **Favorites** station), or
-tap the record or track title to see Up Next and recently played tracks. While music plays,
+to skip tracks, tap the heart beside the title (or double-tap the record, or press **L**) to save a favorite (which unlocks a **Favorites** station), or
+tap the record or track title to see Up Next and recently played tracks (with inline heart buttons; swipe down to dismiss bottom sheets on phones). The player remembers your last track across reloads. While music plays,
 the controls fade to a faint outline after 7 seconds without input and a large **StandBy**
-desk clock appears over the NYC sky (zen mode); move the mouse, tap or press a key to bring
+desk clock with the date, NYC weather (plus Manhattan local time when away from NYC), active
+timer, and brief new-track reveals appears over the NYC sky (zen mode); move the mouse, tap or press a key to bring
 the corner clock and controls back. The delay is `zenAfterSeconds` in `web/config.json`.
 When the background crossfades into a new NYC scene, a brief **"Drifting to…"** postcard
 pill announces it. Live Manhattan weather (°C) comes from Open-Meteo, stays hidden cleanly
