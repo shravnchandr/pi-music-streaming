@@ -11,6 +11,8 @@ loop_override="${1:-}"
 fade_s="${2:-4}"
 out_dir="$root/build/ambient"
 shopt -s nullglob nocaseglob
+# Never leave a half-written loop behind (deploy.sh --media would copy it to the Pi).
+trap 'rm -f "$out_dir"/.*.tmp.m4a' EXIT
 
 command -v ffmpeg >/dev/null || { echo "ffmpeg is required (brew install ffmpeg)" >&2; exit 1; }
 slug() { basename "${1%.*}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-|-$//g'; }
