@@ -24,6 +24,7 @@
   <!-- Zen StandBy desk clock: hidden during normal use, springs in over the NYC sky in zen mode -->
   <div id="standby" class="standby-clock" aria-hidden="true">
     <time id="standby-time" class="standby-time"></time>
+    <p id="standby-date" class="standby-date"></p>
     <p id="standby-meta" class="standby-meta" hidden></p>
     <div id="standby-timer" class="standby-timer" data-at="start" hidden>
       <div class="standby-timer-row">
@@ -38,6 +39,7 @@
         </div>
       </div>
     </div>
+    <p id="standby-track" class="standby-track" aria-hidden="true"></p>
   </div>
 
   <main>
@@ -96,7 +98,12 @@
           </div>
 
           <section id="now" class="now" aria-live="polite" title="Tap for Liner Note &amp; Up Next (Q)">
-            <p id="title" class="title">Lofi</p>
+            <div class="title-row">
+              <p id="title" class="title">Lofi</p>
+              <button id="fav-btn" class="title-fav-btn" type="button" aria-pressed="false" aria-label="Favorite track" title="Favorite track (L)" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+              </button>
+            </div>
             <p id="artist" class="artist">&nbsp;</p>
             <p id="status" class="status" role="status"></p>
           </section>
