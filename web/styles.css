@@ -221,10 +221,10 @@ body.hud-soft .standby-clock {
 .standby-timer {
   display: flex;
   flex-direction: column;
-  gap: 0.36rem;
-  min-width: 11.5rem;
-  padding: 0.48rem 1rem 0.56rem;
-  border-radius: 18px;
+  gap: 0.48rem;
+  min-width: 13.5rem;
+  padding: 0.54rem 1.1rem 0.66rem;
+  border-radius: 22px;
   background: rgba(14, 12, 18, 0.54);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
@@ -258,19 +258,41 @@ body.hud-soft .standby-clock {
   letter-spacing: -0.02em;
   color: var(--hero-sub);
 }
+/* Material 3 Expressive segmented linear progress indicator (active pill + gap + track + stop dot) */
 .standby-timer-track {
   width: 100%;
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.18);
-  overflow: hidden;
+  height: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
-.standby-timer-fill {
+.standby-timer-active {
+  flex: var(--ring-pct, 0) 1 0%;
+  min-width: 8px;
   height: 100%;
-  width: calc(var(--ring-pct, 0) * 1%);
   border-radius: 999px;
   background: var(--hero-sub);
 }
+.standby-timer-rest {
+  flex: calc(100 - var(--ring-pct, 0)) 1 0%;
+  min-width: 8px;
+  height: 100%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 2px;
+}
+.standby-timer-stop {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--hero-sub);
+  opacity: 0.85;
+}
+.standby-timer[data-at="start"] .standby-timer-active { display: none; }
+.standby-timer[data-at="end"] .standby-timer-rest { display: none; }
 
 button {
   font: inherit;
@@ -1571,8 +1593,9 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   .standby-clock { top: 38%; }
   .standby-time { font-size: clamp(4.2rem, 23vw, 6.2rem); }
   .standby-meta { font-size: 0.78rem; padding: 0.3rem 0.8rem; }
-  .standby-timer { min-width: 10rem; padding: 0.4rem 0.85rem 0.48rem; }
+  .standby-timer { min-width: 11.5rem; padding: 0.46rem 0.9rem 0.56rem; }
   .standby-timer-time { font-size: 0.98rem; }
+  .standby-timer-track { height: 7px; }
   .xfade-pill { display: none; }
   .liner-vinyl { width: 78px; height: 78px; }
 

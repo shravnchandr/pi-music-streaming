@@ -25,13 +25,18 @@
   <div id="standby" class="standby-clock" aria-hidden="true">
     <time id="standby-time" class="standby-time"></time>
     <p id="standby-meta" class="standby-meta" hidden></p>
-    <div id="standby-timer" class="standby-timer" hidden>
+    <div id="standby-timer" class="standby-timer" data-at="start" hidden>
       <div class="standby-timer-row">
         <span class="standby-timer-dot" aria-hidden="true"></span>
         <span id="standby-timer-label" class="standby-timer-label">Focus</span>
         <span id="standby-timer-time" class="standby-timer-time">25:00</span>
       </div>
-      <div class="standby-timer-track"><div class="standby-timer-fill"></div></div>
+      <div class="standby-timer-track" aria-hidden="true">
+        <div class="standby-timer-active"></div>
+        <div class="standby-timer-rest">
+          <span class="standby-timer-stop"></span>
+        </div>
+      </div>
     </div>
   </div>
 

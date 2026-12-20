@@ -2067,6 +2067,10 @@ function renderTimerUI() {
     lastRingPct = nextPct;
     ui.fabWrap.style.setProperty("--ring-pct", nextPct);
     ui.standbyTimer.style.setProperty("--ring-pct", nextPct);
+    const n = Number(nextPct);
+    if (n <= 0.5) ui.standbyTimer.dataset.at = "start";
+    else if (n >= 99.5) ui.standbyTimer.dataset.at = "end";
+    else delete ui.standbyTimer.dataset.at;
   }
 }
 
