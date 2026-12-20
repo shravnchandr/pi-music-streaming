@@ -716,7 +716,9 @@ decks.forEach((d) => {
     renderProgress();
     if (sleepRunning) {
       const leftMs = sleepEndsAt - Date.now();
-      if (leftMs <= 0 || leftMs <= Math.min(SLEEP_FADE_S, sleepTotalS * 0.25) * 1000) tickTimers();
+      // Tick only when the whole-second readout changes (or time is up), not on every timeupdate.
+      const inFade = leftMs <= Math.min(SLEEP_FADE_S, sleepTotalS * 0.25) * 1000;
+      if (leftMs <= 0 || (inFade && Math.ceil(leftMs / 1000) !== sleepLeftS)) tickTimers();
     }
     if (decks.length === 2 && playing && d.duration > CROSSFADE_S * 3 && d.duration - d.currentTime <= CROSSFADE_S) {
       advance({ crossfade: true, auto: true });
