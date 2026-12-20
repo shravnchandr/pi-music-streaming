@@ -1680,7 +1680,9 @@ async function loadAmbientFiles() {
     const items = await listDir("/ambient/");
     items.filter((f) => !f.is_dir && AUDIO_EXT.test(f.name)).forEach((f) => {
       const slug = f.name.replace(AUDIO_EXT, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-      if (!ambientFiles.has(slug)) ambientFiles.set(slug, f.path);
+      const ver = f.mod_time || f.size;
+      const url = ver ? `${f.path}?v=${encodeURIComponent(String(ver))}` : f.path;
+      if (!ambientFiles.has(slug)) ambientFiles.set(slug, url);
     });
   } catch { /* /ambient/ not served yet; falls back to synth loops */ }
   const count = AMBIENT_LAYERS.filter((l) => ambientFiles.has(l.id)).length;

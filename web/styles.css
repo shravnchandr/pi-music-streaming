@@ -1532,7 +1532,14 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   .m3-fab { width: 62px; height: 56px; border-radius: 18px; }
   body.paused .m3-fab { width: 68px; }
   .fab-ring { border-radius: 24px; }
-  .timer-readout { bottom: calc(100% + 10px); font-size: 0.7rem; }
+  .timer-readout {
+    bottom: calc(100% + 10px);
+    left: auto;
+    right: 0;
+    transform: none;
+    font-size: 0.7rem;
+  }
+  .timer-readout:hover { transform: scale(1.06); }
   .toast, .scene-postcard { top: calc(max(1rem, env(safe-area-inset-top)) + 52px); }
   .standby-clock { top: 38%; }
   .standby-time { font-size: clamp(4.2rem, 23vw, 6.2rem); }
