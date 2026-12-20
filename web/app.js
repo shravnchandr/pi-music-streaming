@@ -655,7 +655,7 @@ async function start(track, { crossfade = false, record = true, auto = false } =
     // If the user paused while incoming.play() was pending, don't resume audio in a paused UI.
     if (!playing) {
       if (useFade) { stopDeck(incoming); queue.unshift(track); }
-      else incoming.pause();
+      else { incoming.pause(); commit(); }
       if (showedLoading) hideActivity();
       return;
     }
