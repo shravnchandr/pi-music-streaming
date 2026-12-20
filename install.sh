@@ -31,7 +31,7 @@ log "Installing Caddy"
 apt-get install -y -qq caddy >/dev/null
 
 log "Creating $ROOT (owned by $OWNER so deploys need no sudo)"
-install -d -o "$OWNER" -g "$OWNER" -m 755 "$ROOT" "$ROOT/web" "$ROOT/music" "$ROOT/video"
+install -d -o "$OWNER" -g "$OWNER" -m 755 "$ROOT" "$ROOT/web" "$ROOT/music" "$ROOT/video" "$ROOT/ambient"
 
 log "Configuring Caddy"
 if [[ -f /etc/caddy/Caddyfile && ! -f /etc/caddy/Caddyfile.orig ]]; then
