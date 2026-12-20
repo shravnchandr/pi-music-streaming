@@ -1161,8 +1161,9 @@ ui.linerReshuffle.addEventListener("click", () => {
 });
 ui.linerAlbum.addEventListener("click", () => {
   if (!current) return;
+  const album = current.album;
   ui.liner.close();
-  pickStation(current.album);
+  pickStation(album, { keepCurrent: true });
 });
 [ui.tabUpnext, ui.tabRecent].forEach((btn) => btn.addEventListener("click", () => {
   linerTab = btn.dataset.tab;
@@ -1528,7 +1529,7 @@ function renderPicker() {
   );
 }
 
-function pickStation(choice) {
+function pickStation(choice, { keepCurrent = false } = {}) {
   if (choice === station) return;
   const wasNyc = station === NYC;
   station = choice;
@@ -1536,7 +1537,10 @@ function pickStation(choice) {
   queue = [];
   renderStationPill();
   if (wasNyc !== (station === NYC) && sceneChoice === AUTO) applyScene();
-  if (playing) {
+  if (keepCurrent && current) {
+    // Keep the current track playing and just queue upcoming tracks from the chosen album.
+    ui.artist.replaceChildren(document.createTextNode(current.artist || current.album));
+  } else if (playing) {
     if (busy) pendingAdvance = { crossfade: true };
     else advance({ crossfade: true });
   } else {
@@ -2621,7 +2625,7 @@ ui.focusExtend.addEventListener("click", () => {
   focusLeftS += 300;
   if (focusRunning) focusEndsAt += 300_000;
   renderTimerUI();
-  toast("+5 min focus");
+  toast(focusIsBreak ? "+5 min break" : "+5 min focus");
 });
 
 ui.focusReset.addEventListener("click", () => {
