@@ -1,7 +1,8 @@
 # Lofi player: everything served from one origin.
-#   /          web app (/srv/lofi/web)
-#   /music/*   audio files; directory listings as JSON for the app
-#   /video/*   scenes: <scene>/NN.mp4 parts + poster.jpg, listed as JSON
+#   /            web app (/srv/lofi/web)
+#   /music/*     audio files; directory listings as JSON for the app
+#   /video/*     scenes: <scene>/NN.mp4 parts + poster.jpg, listed as JSON
+#   /ambient/*   optional seamless ambient loops (rain, vinyl, city, cafe)
 # Port 80 on the LAN for now; Tailscale HTTPS goes in front later.
 :80 {
 	handle_path /music/* {
@@ -12,6 +13,12 @@
 
 	handle_path /video/* {
 		root * /srv/lofi/video
+		header Cache-Control "public, max-age=604800"
+		file_server browse
+	}
+
+	handle_path /ambient/* {
+		root * /srv/lofi/ambient
 		header Cache-Control "public, max-age=604800"
 		file_server browse
 	}

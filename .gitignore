@@ -6,6 +6,7 @@
 # Media (never commit audio; it lives in /srv/lofi on the Pi)
 Music/
 music/
+ambient/
 *.mp3
 *.ogg
 *.opus

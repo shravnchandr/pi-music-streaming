@@ -37,6 +37,11 @@ case "${1:-}" in
     [[ -d build/art ]] && rsync -rtz build/art/ "$PI:$ROOT/music/"
     echo "==> video"
     "${RSYNC[@]}" build/video/ "$PI:$ROOT/video/"
+    if [[ -d build/ambient ]]; then
+      echo "==> ambient"
+      ssh "$PI" "mkdir -p $ROOT/ambient"
+      "${RSYNC[@]}" build/ambient/ "$PI:$ROOT/ambient/"
+    fi
     ;;
   "") ;;
   *) echo "Unknown option: $1" >&2; exit 2 ;;
@@ -45,5 +50,5 @@ esac
 echo "==> web"
 "${RSYNC[@]}" web/ "$PI:$ROOT/web/"
 # Make sure Caddy (a different user) can read everything.
-ssh "$PI" "chmod -R a+rX $ROOT/web $ROOT/music $ROOT/video"
+ssh "$PI" "chmod -R a+rX $ROOT/web $ROOT/music $ROOT/video; [[ -d $ROOT/ambient ]] && chmod -R a+rX $ROOT/ambient || true"
 echo "Deployed. Open http://${PI#*@}/"

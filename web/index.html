@@ -19,6 +19,7 @@
   <video class="bgv" muted playsinline preload="auto" aria-hidden="true"></video>
   <video class="bgv" muted playsinline preload="auto" aria-hidden="true"></video>
   <div class="scrim" aria-hidden="true"></div>
+  <div id="sleep-dim" class="sleep-dim" aria-hidden="true"></div>
 
   <!-- Zen StandBy desk clock: hidden during normal use, springs in over the NYC sky in zen mode -->
   <div id="standby" class="standby-clock" aria-hidden="true">
@@ -101,6 +102,15 @@
 
             <div class="tb-divider" aria-hidden="true"></div>
 
+            <button id="ambient-btn" class="m3-tb-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Ambient mixer" title="Ambient mixer (A)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+              <span id="ambient-count" class="tb-badge" hidden>0</span>
+            </button>
+
+            <button id="timer-btn" class="m3-tb-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Focus and sleep timer" title="Focus &amp; sleep timer (T)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61 1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42A8.962 8.962 0 0 0 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9a8.994 8.994 0 0 0 7.03-14.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg>
+            </button>
+
             <button id="mute" class="m3-tb-btn" type="button" aria-label="Mute" aria-pressed="false" title="Mute (M)">
               <svg class="icon-vol" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
               <svg class="icon-muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/></svg>
@@ -111,10 +121,17 @@
             </button>
           </div>
 
-          <button id="play" class="m3-fab" type="button" aria-label="Play" disabled>
-            <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-            <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
-          </button>
+          <div id="fab-wrap" class="fab-wrap">
+            <button id="timer-readout" class="timer-readout" type="button" hidden title="Open timer (T)"></button>
+            <svg id="fab-ring" class="fab-ring" viewBox="0 0 96 74" preserveAspectRatio="none" aria-hidden="true">
+              <rect class="fab-ring-bg" x="2" y="2" width="92" height="70" rx="23" ry="23" pathLength="100"/>
+              <rect id="fab-ring-prog" class="fab-ring-prog" x="2" y="2" width="92" height="70" rx="23" ry="23" pathLength="100"/>
+            </svg>
+            <button id="play" class="m3-fab" type="button" aria-label="Play" disabled>
+              <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+              <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -187,6 +204,72 @@
       </div>
       <ul id="liner-list" class="list liner-list"></ul>
       <p id="liner-empty" class="liner-empty" hidden></p>
+    </div>
+  </dialog>
+
+  <dialog id="ambient-dialog" class="tool-dialog" aria-labelledby="ambient-title">
+    <div class="sheet tool-sheet">
+      <div class="tool-head">
+        <div>
+          <h2 id="ambient-title" class="tool-title">Ambient Mixer</h2>
+          <p id="ambient-source" class="tool-sub">Layer soundscapes over your music</p>
+        </div>
+        <button id="ambient-clear" class="chip-btn" type="button" disabled>Clear</button>
+      </div>
+
+      <div class="preset-row" role="group" aria-label="Ambient presets">
+        <button class="preset-chip" type="button" data-preset="rainy">Rainy Night</button>
+        <button class="preset-chip" type="button" data-preset="cafe">Coffee Shop</button>
+        <button class="preset-chip" type="button" data-preset="city">NYC Late</button>
+      </div>
+
+      <div id="ambient-sliders" class="ambient-sliders"></div>
+    </div>
+  </dialog>
+
+  <dialog id="timer-dialog" class="tool-dialog" aria-labelledby="timer-title">
+    <div class="sheet tool-sheet">
+      <div class="tool-head">
+        <h2 id="timer-title" class="tool-title">Timer</h2>
+      </div>
+      <div class="liner-tabs" role="tablist" aria-label="Timer mode">
+        <button id="tab-focus" class="active" type="button" role="tab" aria-selected="true" data-timer-tab="focus">Focus</button>
+        <button id="tab-sleep" type="button" role="tab" aria-selected="false" data-timer-tab="sleep">Sleep</button>
+      </div>
+
+      <div id="panel-focus" class="timer-panel">
+        <div class="timer-hero">
+          <span id="focus-clock" class="timer-digits">25:00</span>
+          <span id="focus-phase" class="timer-phase">Focus session</span>
+        </div>
+        <div class="preset-row" role="group" aria-label="Focus duration">
+          <button class="preset-chip" type="button" data-focus-min="15">15m</button>
+          <button class="preset-chip active" type="button" data-focus-min="25">25m</button>
+          <button class="preset-chip" type="button" data-focus-min="45">45m</button>
+          <button class="preset-chip" type="button" data-focus-min="60">60m</button>
+          <button class="preset-chip" type="button" data-focus-min="5" data-break="true">Break 5m</button>
+        </div>
+        <div class="timer-actions">
+          <button id="focus-toggle" class="m3-filled-btn" type="button">Start Focus</button>
+          <button id="focus-reset" class="m3-tonal-btn" type="button" disabled>Reset</button>
+        </div>
+      </div>
+
+      <div id="panel-sleep" class="timer-panel" hidden>
+        <div class="timer-hero">
+          <span id="sleep-clock" class="timer-digits">30:00</span>
+          <span id="sleep-phase" class="timer-phase">Fades audio &amp; dims scene in final 2m</span>
+        </div>
+        <div class="preset-row" role="group" aria-label="Sleep duration">
+          <button class="preset-chip" type="button" data-sleep-min="15">15m</button>
+          <button class="preset-chip active" type="button" data-sleep-min="30">30m</button>
+          <button class="preset-chip" type="button" data-sleep-min="45">45m</button>
+          <button class="preset-chip" type="button" data-sleep-min="60">60m</button>
+        </div>
+        <div class="timer-actions">
+          <button id="sleep-toggle" class="m3-filled-btn" type="button">Start Sleep</button>
+        </div>
+      </div>
     </div>
   </dialog>
 

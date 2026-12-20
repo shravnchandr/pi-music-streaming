@@ -6,8 +6,8 @@ build step or framework. User-facing docs are in README.md.
 
 ## Ground rules
 
-- **Media never goes in git** (the repo is public). `music/`, `backgrounds/`, `album_art/`
-  and `build/` are git-ignored and copied to the Pi with rsync over SSH. Don't commit
+- **Media never goes in git** (the repo is public). `music/`, `backgrounds/`, `album_art/`,
+  `ambient/` and `build/` are git-ignored and copied to the Pi with rsync over SSH. Don't commit
   `.env`, and keep personal details (usernames, hostnames, IPs) out of tracked files.
 - **Commit in small, logical pieces** as work progresses, not one big commit at the end.
 - `sudo` on the Pi needs a password. Ask the user to run sudo steps themselves
@@ -24,7 +24,9 @@ Mac                                         Pi (Raspberry Pi OS trixie, arm64)
   album_art/<Album>.jpg      │  deploy.sh       /          → /srv/lofi/web
     → build/art/ (600px)     ├── rsync/SSH ──►  /music/*   → /srv/lofi/music  (+ cover.jpg)
   backgrounds/*.mp4          │                  /video/*   → /srv/lofi/video
-    → build/video/<scene>/   │
+    → build/video/<scene>/   │                  /ambient/* → /srv/lofi/ambient
+  ambient/*.mp3              │
+    → build/ambient/*.m4a    │
   web/                     ──┘
 ```
 
@@ -35,13 +37,14 @@ Mac                                         Pi (Raspberry Pi OS trixie, arm64)
 | `web/styles.css` | Material 3 Expressive look. Colour tokens (`--primary`, `--surface`, `--on-surface`, `--vibe`, …) are set from JS by `applyTonalScheme()`; `--poster` and `--cover` are set per scene/album. One layout breakpoint at 720px (phone portrait) |
 | `web/fonts/` | Roboto Flex (variable, latin + latin-ext woff2), self-hosted so the app never calls Google. Declared with `@font-face` at the top of styles.css |
 | `web/config.json` | `defaultColor`, `zenAfterSeconds`, `weather` (`false` disables Open-Meteo), `albums.<name>.color` (fallback seed when an album has no art) & optional `moods` (tags for Auto NYC Mood), `scenes.<slug>` (short labels) |
-| `web/sw.js` | Service worker. Caches the app shell (including the fonts) only, network first. Never touches `/music/` or `/video/` |
+| `web/sw.js` | Service worker. Caches the app shell (including the fonts) only, network first. Never touches `/music/`, `/video/` or `/ambient/` |
 | `web/manifest.webmanifest`, `web/icons/` | PWA install. Icons come from `scripts/make-icons.py` (pure Python) |
 | `config/Caddyfile` | One origin. `file_server browse` returns JSON listings when sent `Accept: application/json` |
 | `install.sh` | One-time Pi setup as root: installs Caddy, creates `/srv/lofi/*`, installs the Caddyfile |
 | `deploy.sh` | `--setup` runs install.sh over SSH. `--media` syncs music, art and video. Always syncs `web/` |
 | `scripts/make-video.sh` | One video → `build/video/<name>/NN.mp4` parts + `poster.jpg` |
 | `scripts/make-scenes.sh` | Runs make-video.sh for each video in `backgrounds/` that has no poster yet |
+| `scripts/make-ambient.sh` | Encodes each audio file in `ambient/` into a loudness-normalized (-20 LUFS), seamless 60 s equal-power crossfaded `.m4a` loop in `build/ambient/` |
 
 ## How the pieces fit
 
@@ -81,7 +84,7 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
 - **state:** current `station` (`ALL`, `NYC`, `FAVS`, or album name), a shuffled `queue`,
   `history` (up to 100 entries), `favorites` (Set of track `src` paths) and `current`.
   `store` wraps localStorage under the `lofi.` prefix (`station`, `scene`,
-  `muted`, `video`, `favorites`, `sfx`) in try/catch. `ensureQueue(min)` tops up `queue`
+  `muted`, `video`, `favorites`, `sfx`, `ambient`) in try/catch. `ensureQueue(min)` tops up `queue`
   for Up Next display without disturbing already-queued tracks.
 - **volume:** two audio decks. Each has a `level` (fade position); `fade()` is an
   equal-power (sin/cos) ramp on desktop/Android. There is no in-app volume slider (device
@@ -166,9 +169,29 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   capture-phase listener drops the click that follows (touch screens send that click after
   the HUD is back). The controls respond from the next tap. Keys still act straight away. The
   keydown handler must not call `wake()` before the Z key, or Z could never leave zen.
-- **toast / shortcuts / boot:** keys are Space, N/→, P/←, S, L, Q, M, X, V, F, Z and ?
+- **ambient mixer:** four layers (`rain`, `vinyl`, `city`, `cafe`) controlled via
+  `<dialog id="ambient-dialog">` (`A` key) with 1-tap presets (*Rainy Night*, *Coffee Shop*,
+  *NYC Late*) and levels stored in `lofi.ambient`. `loadAmbientFiles()` checks `/ambient/`
+  for real loops (`build/ambient/*.m4a` from `scripts/make-ambient.sh`); each layer is
+  lazily fetched & decoded into a gapless `AudioBufferSourceNode` → per-layer `GainNode` →
+  `ambientMaster` (`GainNode`) the first time its slider moves above `0` (independent slider
+  mixing works on iOS/iPadOS too, without touching `<audio>`). If a layer has no file on the
+  Pi, `buildSynthAmbientBuffer()` generates a seamless 4 s Web Audio buffer fallback. Zero
+  audio nodes run when all sliders are `0`, muted, or paused.
+- **focus & sleep timer:** 2-tab popover `<dialog id="timer-dialog">` (`T` key). Both
+  timers compute remaining time against wall-clock deadlines (`focusEndsAt`, `sleepEndsAt`,
+  re-synced on `visibilitychange`) so browser background throttling never slows them down.
+  **Focus** (Pomodoro, preserving the user's chosen work duration across breaks) draws
+  `#fab-ring` around the Play FAB (stepped without continuous CSS transitions so paused CPU
+  stays ~2 ms/s), requests optional `navigator.wakeLock` while active, and plays a two-tone
+  harmonic `playFocusChime()` on completion. **Sleep** smoothly ramps `sleepScale` (music on
+  non-iOS + ambient everywhere) and `--sleep-dim` over the final 2 minutes, stops ambient
+  layers immediately while silent so there's no end blip, then pauses playback cleanly. A
+  single 1 s `timerInterval` runs only while Focus or Sleep is active (0 idle timers
+  otherwise).
+- **toast / shortcuts / boot:** keys are Space, N/→, P/←, S, L, Q, A, T, M, X, V, F, Z and ?
   (the `?` overlay lists them; keep it, README and this list in sync). `boot()` applies the
-  default colours, then loads config, library and scenes in parallel,
+  default colours, then loads config, library, scenes and ambient listings in parallel,
   falls back to `ALL`/`AUTO` if a saved choice no longer exists, and retries every 5 s if
   the Pi is unreachable.
 
@@ -199,8 +222,6 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
 These are ideas the user wants. Confirm with them before starting any of them.
 
 - Remote access over HTTPS with Tailscale, in front of Caddy.
-- Focus timer: Pomodoro with soft chimes.
-- Ambient mixer: rain, café and tape-hiss layers.
 - The Pi playing music itself at boot through its headphone jack or HDMI (offered, not
   requested).
 - **Radio mode** (parked): a continuous Liquidsoap → Icecast stream. Debian's liquidsoap
