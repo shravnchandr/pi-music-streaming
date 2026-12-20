@@ -1586,7 +1586,9 @@ async function swapTo(src) {
   incoming.loop = loopOnly();
   try { await incoming.play(); } catch { /* shows the poster backdrop instead */ }
   if (!videoActive()) {
-    incoming.pause();
+    // Video went off or hidden mid-swap: free the part and drop any queued swap; applyVideo() redoes it.
+    unload(incoming);
+    pendingSrc = null;
     needsSwap = true;
     swapping = false;
     return;
