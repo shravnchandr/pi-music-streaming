@@ -7,6 +7,8 @@ home network, and a small web app plays them on any phone, tablet or laptop.
 - Walking-tour videos in the background, cut into ~12 minute parts and shuffled across scenes with "Drifting to…" scene postcards
 - A spinning record with the album art, and colours taken from each album cover
 - Automatic light/dark theme following New York sunrise and sunset, plus live Manhattan weather (°C)
+- Ambient mixer (Rain, Vinyl Crackle, NYC Hum, Café) using seamless loops from `ambient/` with built-in Web Audio synthesis fallback
+- Focus (Pomodoro) & Sleep timer with a progress ring around Play, gentle chimes, and 2-minute sleep fade/dim
 - Lock-screen controls, keyboard shortcuts, and a zen mode with a large StandBy desk clock over the NYC sky
 - Installable to your home screen
 - The Pi starts serving on its own when it's plugged in
@@ -23,7 +25,8 @@ cp .env.example .env              # set PI_HOST=<user>@<pi-hostname>.local
 ssh-copy-id <user>@<pi>.local     # key login, once
 ./deploy.sh --setup               # installs Caddy on the Pi (asks for your sudo password)
 scripts/make-scenes.sh            # encodes the videos in backgrounds/
-./deploy.sh --media               # copies the web app, music, album art and video
+scripts/make-ambient.sh           # encodes seamless 60s loops from ambient/ (optional)
+./deploy.sh --media               # copies the web app, music, album art, video and ambient loops
 ```
 
 Open `http://<pi-hostname>.local/` and press play.
@@ -35,6 +38,7 @@ Open `http://<pi-hostname>.local/` and press play.
 | Music | `music/<Album>/Title - Artist.mp3` | `./deploy.sh --media` |
 | Album art | `album_art/<Album>.jpg`, named like the music folder | `./deploy.sh --media` |
 | Background videos | `backgrounds/` | `scripts/make-scenes.sh`, then `./deploy.sh --media` |
+| Ambient loops (`rain`, `vinyl`, `city`, `cafe`) | `ambient/` | `scripts/make-ambient.sh`, then `./deploy.sh --media` (run `./deploy.sh --setup` once to enable `/ambient/`) |
 | Fallback album colours (for albums without art), short scene names, zen delay | `web/config.json` | `./deploy.sh` |
 | Changes to the web app | `web/` | `./deploy.sh` |
 
@@ -55,6 +59,8 @@ To redo a scene, delete `build/video/<scene>/` and run `scripts/make-scenes.sh` 
 | S | Next station |
 | L | Favorite / unfavorite current track |
 | Q | Liner note, Up Next & Recent queue |
+| A | Ambient mixer |
+| T | Focus &amp; Sleep timer |
 | M | Mute |
 | X | Vinyl needle-drop &amp; UI sounds on / off |
 | V | Video on / off |
@@ -90,7 +96,8 @@ when offline, and can be turned off completely by setting `"weather": false` in
 ```sh
 brew install caddy
 sed -e 's#:80 {#:8787 {#' -e "s#/srv/lofi/music#$PWD/music#" \
-    -e "s#/srv/lofi/video#$PWD/build/video#" -e "s#/srv/lofi/web#$PWD/web#" \
+    -e "s#/srv/lofi/video#$PWD/build/video#" -e "s#/srv/lofi/ambient#$PWD/build/ambient#" \
+    -e "s#/srv/lofi/web#$PWD/web#" \
     config/Caddyfile > /tmp/Caddyfile.local
 caddy run --adapter caddyfile --config /tmp/Caddyfile.local   # http://localhost:8787
 ```
