@@ -603,7 +603,8 @@ let errorRetryTimer = null;
 let busy = false;
 let pendingAdvance = null; // station switch asked for while another track was still loading
 
-async function start(track, { crossfade = false, record = true, auto = false } = {}) {
+/** Resolves true once the track is shown as current. `requeue: false` leaves the queue to the caller. */
+async function start(track, { crossfade = false, record = true, auto = false, requeue = true } = {}) {
   if (busy) return;
   if (!track) {
     setPlaying(false);
@@ -615,6 +616,7 @@ async function start(track, { crossfade = false, record = true, auto = false } =
   errorRetryTimer = null;
   let loadTimer = null;
   let showedLoading = false;
+  let committed = false;
   try {
     const outgoing = deck();
     const useFade = crossfade && decks.length === 2 && !outgoing.paused;
@@ -631,6 +633,7 @@ async function start(track, { crossfade = false, record = true, auto = false } =
       }
       current = track;
       showTrack(track, { auto });
+      committed = true;
     };
 
     incoming.src = track.src;
@@ -646,7 +649,7 @@ async function start(track, { crossfade = false, record = true, auto = false } =
       // Autoplay blocked, or the user paused while it loaded (AbortError): same handling.
       if (err?.name === "NotAllowedError" || (err?.name === "AbortError" && !playing)) {
         if (incoming === deck()) commit();
-        else { stopDeck(incoming); queue.unshift(track); }
+        else { stopDeck(incoming); if (requeue) queue.unshift(track); }
       }
       throw err;
     } finally {
@@ -655,10 +658,10 @@ async function start(track, { crossfade = false, record = true, auto = false } =
 
     // If the user paused while incoming.play() was pending, don't resume audio in a paused UI.
     if (!playing) {
-      if (useFade) { stopDeck(incoming); queue.unshift(track); }
+      if (useFade) { stopDeck(incoming); if (requeue) queue.unshift(track); }
       else { incoming.pause(); commit(); }
       if (showedLoading) hideActivity();
-      return;
+      return committed;
     }
 
     commit();
@@ -688,6 +691,7 @@ async function start(track, { crossfade = false, record = true, auto = false } =
       if (playing) advance(next);
     }
   }
+  return committed;
 }
 
 // Check `busy` before taking from the queue so a skip mid-transition never drops a track.
@@ -697,9 +701,16 @@ function previous() {
   const d = deck();
   if (!current || busy) return;
   if (d.currentTime > 3 || !history.length) { d.currentTime = 0; renderProgress(); return; }
-  queue.unshift(current);
+  const prev = history.pop();
+  const was = current;
+  queue.unshift(was);
   if (!playing) setPlaying(true);
-  start(history.pop(), { crossfade: true, record: false });
+  start(prev, { crossfade: true, record: false, requeue: false }).then((shown) => {
+    // Paused (or blocked) before it played: put the queue and history back as they were.
+    if (shown || playing) return;
+    if (queue[0] === was) queue.shift();
+    history.push(prev);
+  });
 }
 
 function onTrackError() {
