@@ -61,7 +61,7 @@
         <time id="clock" class="clock-digits"></time>
         <div class="clock-badges">
           <span id="weather-badge" class="clock-badge weather-badge" hidden></span>
-          <span id="scene-badge" class="clock-badge" hidden></span>
+          <button id="scene-badge" class="clock-badge scene-badge-btn" type="button" hidden title="Drift to another NYC scene (C)"></button>
         </div>
       </div>
     </header>
@@ -224,7 +224,12 @@
           <h2 id="ambient-title" class="tool-title">Ambient Mixer</h2>
           <p id="ambient-source" class="tool-sub">Layer soundscapes over your music</p>
         </div>
-        <button id="ambient-clear" class="chip-btn" type="button" disabled>Clear</button>
+        <div class="tool-head-actions">
+          <button id="ambient-power" class="power-switch" type="button" role="switch" aria-checked="true" aria-label="Ambient sound on or off" title="Toggle ambient on / off (Shift+A)">
+            <span class="m3-switch" aria-hidden="true"><span></span></span>
+          </button>
+          <button id="ambient-clear" class="chip-btn" type="button" disabled>Clear</button>
+        </div>
       </div>
 
       <div class="preset-row" role="group" aria-label="Ambient presets">
@@ -280,6 +285,53 @@
           <button id="sleep-toggle" class="m3-filled-btn" type="button">Start Sleep</button>
         </div>
       </div>
+    </div>
+  </dialog>
+
+  <dialog id="shortcuts-dialog" class="shortcuts-dialog" aria-labelledby="shortcuts-title">
+    <div class="sheet tool-sheet">
+      <div class="tool-head">
+        <h2 id="shortcuts-title" class="tool-title">Shortcuts &amp; Gestures</h2>
+        <button id="shortcuts-close" class="chip-btn" type="button">Done</button>
+      </div>
+
+      <div class="shortcut-groups">
+        <section class="shortcut-group">
+          <h3 class="shortcut-h">Playback</h3>
+          <dl class="shortcut-list">
+            <div><dt><kbd>Space</kbd></dt><dd>Play / pause</dd></div>
+            <div><dt><kbd>N</kbd> <kbd>→</kbd></dt><dd>Next track</dd></div>
+            <div><dt><kbd>P</kbd> <kbd>←</kbd></dt><dd>Previous / restart</dd></div>
+            <div><dt><kbd>M</kbd></dt><dd>Mute audio</dd></div>
+          </dl>
+        </section>
+
+        <section class="shortcut-group">
+          <h3 class="shortcut-h">Mood &amp; Audio</h3>
+          <dl class="shortcut-list">
+            <div><dt><kbd>S</kbd></dt><dd>Next station</dd></div>
+            <div><dt><kbd>C</kbd></dt><dd>Drift NYC scene</dd></div>
+            <div><dt><kbd>A</kbd></dt><dd>Ambient mixer</dd></div>
+            <div><dt><kbd>⇧A</kbd></dt><dd>Ambient on / off</dd></div>
+            <div><dt><kbd>T</kbd></dt><dd>Focus &amp; sleep timer</dd></div>
+            <div><dt><kbd>X</kbd></dt><dd>Vinyl SFX on / off</dd></div>
+            <div><dt><kbd>L</kbd></dt><dd>Favorite track</dd></div>
+          </dl>
+        </section>
+
+        <section class="shortcut-group">
+          <h3 class="shortcut-h">Views</h3>
+          <dl class="shortcut-list">
+            <div><dt><kbd>Q</kbd></dt><dd>Liner note &amp; queue</dd></div>
+            <div><dt><kbd>V</kbd></dt><dd>Background video</dd></div>
+            <div><dt><kbd>Z</kbd></dt><dd>Zen StandBy clock</dd></div>
+            <div><dt><kbd>F</kbd></dt><dd>Fullscreen</dd></div>
+            <div><dt><kbd>?</kbd></dt><dd>This guide</dd></div>
+          </dl>
+        </section>
+      </div>
+
+      <p class="gesture-hint">Touch: Swipe record to skip · Double-tap to favorite · Tap record or title for queue · Tap scene badge to drift</p>
     </div>
   </dialog>
 

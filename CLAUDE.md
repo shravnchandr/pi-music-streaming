@@ -84,7 +84,7 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
 - **state:** current `station` (`ALL`, `NYC`, `FAVS`, or album name), a shuffled `queue`,
   `history` (up to 100 entries), `favorites` (Set of track `src` paths) and `current`.
   `store` wraps localStorage under the `lofi.` prefix (`station`, `scene`,
-  `muted`, `video`, `favorites`, `sfx`, `ambient`) in try/catch. `ensureQueue(min)` tops up `queue`
+  `muted`, `video`, `favorites`, `sfx`, `ambient`, `ambientOn`) in try/catch. `ensureQueue(min)` tops up `queue`
   for Up Next display without disturbing already-queued tracks.
 - **volume:** two audio decks. Each has a `level` (fade position); `fade()` is an
   equal-power (sin/cos) ramp on desktop/Android. There is no in-app volume slider (device
@@ -156,6 +156,8 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   - `nextPart()` is a Fisher–Yates shuffle over the pool (one pinned scene or all of them)
     and avoids repeating the visible part.
   - Data Saver (`navigator.connection.saveData`) or a single-part pool means loop one part.
+  - Tapping `#scene-badge` (or pressing `C`) runs `driftScene()` to jump straight to a
+    different scene in the current pool (or another part when pinned), firing the postcard.
   - Whenever `swapTo()` crossfades into a different NYC scene while video is active (not on
     initial boot or same-scene parts), `showPostcard()` springs `#postcard` (`"Drifting to…"`)
     down for 3.2 s.
@@ -170,8 +172,9 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   the HUD is back). The controls respond from the next tap. Keys still act straight away. The
   keydown handler must not call `wake()` before the Z key, or Z could never leave zen.
 - **ambient mixer:** four layers (`rain`, `vinyl`, `city`, `cafe`) controlled via
-  `<dialog id="ambient-dialog">` (`A` key) with 1-tap presets (*Rainy Night*, *Coffee Shop*,
-  *NYC Late*) and levels stored in `lofi.ambient`. `loadAmbientFiles()` checks `/ambient/`
+  `<dialog id="ambient-dialog">` (`A` key) with a master on/off switch (`#ambient-power` /
+  `Shift+A`, stored in `lofi.ambientOn`, preserving slider levels), 1-tap presets (*Rainy
+  Night*, *Coffee Shop*, *NYC Late*) and levels stored in `lofi.ambient`. `loadAmbientFiles()` checks `/ambient/`
   for real loops (`build/ambient/*.m4a` from `scripts/make-ambient.sh`); each layer is
   lazily fetched & decoded into a gapless `AudioBufferSourceNode` → per-layer `GainNode` →
   `ambientMaster` (`GainNode`) the first time its slider moves above `0` (independent slider
@@ -189,8 +192,11 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   layers immediately while silent so there's no end blip, then pauses playback cleanly. A
   single 1 s `timerInterval` runs only while Focus or Sleep is active (0 idle timers
   otherwise).
-- **toast / shortcuts / boot:** keys are Space, N/→, P/←, S, L, Q, A, T, M, X, V, F, Z and ?
-  (the `?` overlay lists them; keep it, README and this list in sync). `boot()` applies the
+- **toast / shortcuts / boot:** keys are Space, N/→, P/←, S, C, L, Q, A, ⇧A, T, M, X, V, F, Z and ?
+  (`?` opens `<dialog id="shortcuts-dialog">`; keep it, README and this list in sync).
+  Media Session binds `play`, `pause`, `nexttrack`, `previoustrack` and `seekto` (omitting
+  `seekbackward`/`seekforward` so iOS keeps Previous/Next track buttons on the lock screen)
+  and syncs lock-screen progress via `syncMediaPosition()`. `boot()` applies the
   default colours, then loads config, library, scenes and ambient listings in parallel,
   falls back to `ALL`/`AUTO` if a saved choice no longer exists, and retries every 5 s if
   the Pi is unreachable.

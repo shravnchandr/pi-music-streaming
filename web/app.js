@@ -32,8 +32,9 @@ const ui = {
   tabUpnext: $("tab-upnext"), tabRecent: $("tab-recent"),
   ambientBtn: $("ambient-btn"), ambientCount: $("ambient-count"),
   ambientDialog: $("ambient-dialog"), ambientSource: $("ambient-source"),
-  ambientClear: $("ambient-clear"), ambientSliders: $("ambient-sliders"),
+  ambientPower: $("ambient-power"), ambientClear: $("ambient-clear"), ambientSliders: $("ambient-sliders"),
   timerBtn: $("timer-btn"), timerDialog: $("timer-dialog"),
+  shortcutsDialog: $("shortcuts-dialog"), shortcutsClose: $("shortcuts-close"),
   fabWrap: $("fab-wrap"), timerReadout: $("timer-readout"),
   tabFocus: $("tab-focus"), tabSleep: $("tab-sleep"),
   panelFocus: $("panel-focus"), panelSleep: $("panel-sleep"),
@@ -297,7 +298,7 @@ const favorites = new Set(Array.isArray(store.get("favorites", [])) ? store.get(
 let current = null;
 let playing = false;
 
-const isModalOpen = () => ui.picker.open || ui.liner.open || ui.ambientDialog.open || ui.timerDialog.open;
+const isModalOpen = () => ui.picker.open || ui.liner.open || ui.ambientDialog.open || ui.timerDialog.open || ui.shortcutsDialog.open;
 
 function favoriteTracks() {
   return albums.flatMap((a) => a.tracks).filter((t) => favorites.has(t.src));
@@ -700,7 +701,7 @@ const advance = (opts) => (busy ? undefined : start(nextTrack(), opts));
 function previous() {
   const d = deck();
   if (!current || busy) return;
-  if (d.currentTime > 3 || !history.length) { d.currentTime = 0; renderProgress(); return; }
+  if (d.currentTime > 3 || !history.length) { d.currentTime = 0; renderProgress(); syncMediaPosition(true); return; }
   const prev = history.pop();
   const was = current;
   queue.unshift(was);
@@ -735,7 +736,7 @@ decks.forEach((d) => {
       advance({ crossfade: true, auto: true });
     }
   });
-  d.addEventListener("durationchange", () => { if (d === deck()) renderProgress(); });
+  d.addEventListener("durationchange", () => { if (d === deck()) { renderProgress(); syncMediaPosition(true); } });
   d.addEventListener("ended", () => { if (d === deck() && playing) advance({ auto: true }); });
   // Ignore deck error events while busy: start()'s catch block already handles them.
   d.addEventListener("error", () => { if (!busy && d === deck() && playing && d.getAttribute("src")) onTrackError(); });
@@ -778,8 +779,29 @@ function setPlaying(on) {
   else stopHaloLoop();
   syncAmbientAll();
   if (!on) scheduleAudioSuspend();
-  if ("mediaSession" in navigator) navigator.mediaSession.playbackState = on ? "playing" : "paused";
+  if ("mediaSession" in navigator) {
+    navigator.mediaSession.playbackState = on ? "playing" : "paused";
+    syncMediaPosition(true);
+  }
   wake();
+}
+
+let lastPosSync = 0;
+/** Keep OS lock-screen / Control Center progress bar synced with the active audio deck. */
+function syncMediaPosition(force = false) {
+  if (!("mediaSession" in navigator) || typeof navigator.mediaSession.setPositionState !== "function") return;
+  const now = performance.now();
+  if (!force && now - lastPosSync < 4000) return;
+  const d = deck();
+  if (!d || !Number.isFinite(d.duration) || d.duration <= 0) return;
+  lastPosSync = now;
+  try {
+    navigator.mediaSession.setPositionState({
+      duration: d.duration,
+      playbackRate: d.playbackRate > 0 ? d.playbackRate : 1,
+      position: Math.max(0, Math.min(d.duration, d.currentTime || 0)),
+    });
+  } catch { /* older Safari / invalid transient state */ }
 }
 
 // --------------------------------------------------- progress & halo ---
@@ -819,6 +841,7 @@ function renderProgress() {
   ui.duration.textContent = fmt(d.duration);
   drawProgress(seekPct);
   updateTonearm();
+  if (playing) syncMediaPosition(false);
 }
 
 ui.seek.addEventListener("input", () => {
@@ -835,6 +858,7 @@ ui.seek.addEventListener("change", () => {
   dragging = false;
   ui.progTrack.classList.remove("dragging");
   renderProgress();
+  syncMediaPosition(true);
 });
 
 function stopHaloLoop() {
@@ -1694,7 +1718,32 @@ function toggleVideo() {
   toast(videoOn ? "Video on" : "Video off");
 }
 
+/** Immediately drift to another NYC scene (or another part if pinned to one scene). */
+function driftScene() {
+  if (!scenes.length) return;
+  if (!videoOn) { toast("Video is off"); return; }
+  if (!pool?.parts.length) return;
+  const curSrc = screens[shown]?.dataset.src || "";
+  const otherScenes = pool.parts.filter((p) => sceneLabelOf.get(p) !== lastSceneLabel);
+  if (otherScenes.length) {
+    const pick = otherScenes[Math.floor(Math.random() * otherScenes.length)];
+    const idx = partQueue.indexOf(pick);
+    if (idx >= 0) partQueue.splice(idx, 1);
+    swapTo(pick);
+    return;
+  }
+  const otherParts = pool.parts.filter((p) => p !== curSrc);
+  if (otherParts.length) {
+    const pick = otherParts[Math.floor(Math.random() * otherParts.length)];
+    swapTo(pick);
+    toast(`Next part · ${lastSceneLabel || "Scene"}`);
+  } else {
+    toast("Only one part in this scene");
+  }
+}
+
 ui.videoToggle.addEventListener("click", toggleVideo);
+ui.sceneBadge.addEventListener("click", driftScene);
 // Don't spend battery or data on a video nobody can see.
 document.addEventListener("visibilitychange", () => {
   applyVideo();
@@ -1809,6 +1858,7 @@ const savedAmbient = store.get("ambient", {});
 const ambientLevels = Object.fromEntries(
   AMBIENT_LAYERS.map((l) => [l.id, Math.max(0, Math.min(100, Number(savedAmbient?.[l.id]) || 0))]),
 );
+let ambientEnabled = store.get("ambientOn", true);
 const ambientFiles = new Map();     // id -> "/ambient/<file>"
 const ambientBuffers = new Map();   // id -> AudioBuffer (real loop or synth fallback)
 const ambientLoading = new Map();   // id -> Promise<AudioBuffer | null>
@@ -1929,7 +1979,7 @@ async function syncAmbientLayer(id) {
   const layer = AMBIENT_LAYERS.find((l) => l.id === id);
   if (!layer) return;
   const pct = ambientLevels[id] || 0;
-  const shouldPlay = pct > 0 && !muted && (playing || ambientAudition);
+  const shouldPlay = ambientEnabled && pct > 0 && !muted && (playing || ambientAudition);
   if (!shouldPlay) {
     stopAmbientLayer(id);
     return;
@@ -1947,9 +1997,9 @@ async function syncAmbientLayer(id) {
     return;
   }
   const buf = await getAmbientBuffer(ctx, id);
-  // Re-check after async decode in case the user paused, muted, or zeroed the slider.
+  // Re-check after async decode in case the user paused, muted, disabled ambient, or zeroed the slider.
   const latestPct = ambientLevels[id] || 0;
-  if (!buf || latestPct <= 0 || muted || !(playing || ambientAudition) || ambientNodes.has(id)) return;
+  if (!buf || !ambientEnabled || latestPct <= 0 || muted || !(playing || ambientAudition) || ambientNodes.has(id)) return;
   const src = ctx.createBufferSource();
   src.buffer = buf;
   src.loop = true;
@@ -1979,10 +2029,13 @@ function syncAmbientAll() {
 
 function renderAmbientUI() {
   const activeCount = AMBIENT_LAYERS.filter((l) => (ambientLevels[l.id] || 0) > 0).length;
-  ui.ambientBtn.classList.toggle("active", activeCount > 0);
+  const live = ambientEnabled && activeCount > 0;
+  ui.ambientBtn.classList.toggle("active", live);
   ui.ambientCount.textContent = String(activeCount);
-  ui.ambientCount.hidden = activeCount === 0;
+  ui.ambientCount.hidden = !live;
   ui.ambientClear.disabled = activeCount === 0;
+  ui.ambientPower.setAttribute("aria-checked", String(ambientEnabled));
+  ui.ambientSliders.classList.toggle("muted", !ambientEnabled && activeCount > 0);
 
   AMBIENT_LAYERS.forEach((l) => {
     const v = ambientLevels[l.id] || 0;
@@ -2001,23 +2054,51 @@ function renderAmbientUI() {
 
   ui.ambientDialog.querySelectorAll("[data-preset]").forEach((btn) => {
     const preset = AMBIENT_PRESETS[btn.dataset.preset];
-    const match = preset && AMBIENT_LAYERS.every((l) => (ambientLevels[l.id] || 0) === (preset.levels[l.id] || 0));
+    const match = ambientEnabled && preset && AMBIENT_LAYERS.every((l) => (ambientLevels[l.id] || 0) === (preset.levels[l.id] || 0));
     btn.classList.toggle("active", Boolean(match));
   });
+}
+
+function toggleAmbientPower() {
+  const hasLevels = AMBIENT_LAYERS.some((l) => (ambientLevels[l.id] || 0) > 0);
+  if (!hasLevels && !ambientEnabled) {
+    ambientEnabled = true;
+    store.set("ambientOn", true);
+    renderAmbientUI();
+    return;
+  }
+  if (!hasLevels) {
+    toast("Turn up an ambient layer first");
+    return;
+  }
+  ambientEnabled = !ambientEnabled;
+  store.set("ambientOn", ambientEnabled);
+  if (ambientEnabled && !playing && ui.ambientDialog.open) ambientAudition = true;
+  if (!ambientEnabled) ambientAudition = false;
+  renderAmbientUI();
+  syncAmbientAll();
+  if (!ambientEnabled && !playing) scheduleAudioSuspend();
+  toast(ambientEnabled ? "Ambient on" : "Ambient off");
 }
 
 function setAmbientLevel(id, val, { audition = true } = {}) {
   ambientLevels[id] = Math.max(0, Math.min(100, Math.round(Number(val) || 0)));
   store.set("ambient", ambientLevels);
+  if (ambientLevels[id] > 0 && !ambientEnabled) {
+    ambientEnabled = true;
+    store.set("ambientOn", true);
+  }
   if (audition && ambientLevels[id] > 0 && !playing) ambientAudition = true;
   if (AMBIENT_LAYERS.every((l) => ambientLevels[l.id] === 0)) ambientAudition = false;
   renderAmbientUI();
-  syncAmbientLayer(id);
+  syncAmbientAll();
 }
 
 function applyAmbientPreset(key) {
   const preset = AMBIENT_PRESETS[key];
   if (!preset) return;
+  ambientEnabled = true;
+  store.set("ambientOn", true);
   if (!playing) ambientAudition = true;
   AMBIENT_LAYERS.forEach((l) => { ambientLevels[l.id] = preset.levels[l.id] || 0; });
   store.set("ambient", ambientLevels);
@@ -2064,6 +2145,7 @@ function openAmbient() {
   wake();
 }
 ui.ambientBtn.addEventListener("click", openAmbient);
+ui.ambientPower.addEventListener("click", toggleAmbientPower);
 ui.ambientClear.addEventListener("click", clearAmbient);
 ui.ambientDialog.querySelectorAll("[data-preset]").forEach((btn) => {
   btn.addEventListener("click", () => applyAmbientPreset(btn.dataset.preset));
@@ -2390,18 +2472,14 @@ function toast(content, ms = 1800) {
 }
 
 function showShortcuts() {
-  const frag = document.createDocumentFragment();
-  const keys = [
-    ["Space", "play"], ["N", "next"], ["←", "prev"], ["S", "station"], ["L", "favorite"], ["Q", "queue"],
-    ["A", "ambient"], ["T", "timer"], ["M", "mute"], ["X", "vinyl sfx"], ["V", "video"], ["F", "fullscreen"], ["Z", "soften"],
-  ];
-  keys.forEach(([k, label], i) => {
-    const kbd = document.createElement("kbd");
-    kbd.textContent = k;
-    frag.append(kbd, `${label}${i < keys.length - 1 ? "  ·  " : ""}`);
-  });
-  toast(frag, 4800);
+  if (ui.shortcutsDialog.open) { ui.shortcutsDialog.close(); return; }
+  if (isModalOpen()) return;
+  ui.shortcutsDialog.showModal();
+  wake();
 }
+ui.shortcutsClose.addEventListener("click", () => ui.shortcutsDialog.close());
+ui.shortcutsDialog.addEventListener("close", wake);
+ui.shortcutsDialog.addEventListener("click", (e) => { if (e.target === ui.shortcutsDialog) ui.shortcutsDialog.close(); });
 
 // -------------------------------------------------------------- shortcuts ---
 
@@ -2419,6 +2497,12 @@ ui.mute.addEventListener("click", toggleMute);
 
 document.addEventListener("keydown", (e) => {
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  // Allow `?` to toggle the shortcuts sheet closed as well.
+  if (key === "?" && ui.shortcutsDialog.open && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    ui.shortcutsDialog.close();
+    return;
+  }
   // Z decides for itself whether to wake or soften; waking first would always re-soften.
   if (key !== "z" || e.metaKey || e.ctrlKey || e.altKey) wake();
   if (isModalOpen() || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -2432,9 +2516,10 @@ document.addEventListener("keydown", (e) => {
     p: previous,
     ArrowLeft: () => !onRange && previous(),
     s: cycleStation,
+    c: driftScene,
     l: () => toggleFavorite(),
     q: openLiner,
-    a: openAmbient,
+    a: () => (e.shiftKey ? toggleAmbientPower() : openAmbient()),
     t: openTimer,
     m: toggleMute,
     x: toggleSfx,
@@ -2453,10 +2538,21 @@ document.addEventListener("keydown", (e) => {
 
 if ("mediaSession" in navigator) {
   const ms = navigator.mediaSession;
-  ms.setActionHandler("play", play);
-  ms.setActionHandler("pause", pause);
-  ms.setActionHandler("nexttrack", () => { if (busy) return; if (!playing) setPlaying(true); advance(); });
-  ms.setActionHandler("previoustrack", previous);
+  const bind = (name, fn) => { try { ms.setActionHandler(name, fn); } catch {} };
+  bind("play", play);
+  bind("pause", pause);
+  bind("nexttrack", () => { if (busy) return; if (!playing) setPlaying(true); advance(); });
+  bind("previoustrack", previous);
+  // Register seekto (scrubbing) but omit seekbackward/seekforward so iOS keeps Previous/Next track buttons on the lock screen.
+  bind("seekto", (e) => {
+    const d = deck();
+    if (!d || !Number.isFinite(d.duration) || typeof e.seekTime !== "number") return;
+    const t = Math.max(0, Math.min(d.duration, e.seekTime));
+    if (e.fastSeek && typeof d.fastSeek === "function") d.fastSeek(t);
+    else d.currentTime = t;
+    renderProgress();
+    syncMediaPosition(true);
+  });
 }
 
 // -------------------------------------------------------------------- boot ---
