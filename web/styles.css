@@ -1658,7 +1658,7 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   }
   .m3-station-btn { height: 42px; border-radius: 21px; padding: 0 11px 0 13px; font-size: 0.86rem; max-width: 56vw; }
   .clock-digits { font-size: 2.35rem; }
-  .clock-badges { flex-direction: column; align-items: flex-end; gap: 4px; }
+  .clock-badges { flex-direction: column; align-items: flex-end; gap: 4px; margin-top: 4px; }
   .clock-badge { font-size: 0.7rem; padding: 4px 10px; }
   .scene-badge-btn { display: block; max-width: 48vw; overflow: hidden; text-overflow: ellipsis; }
   .bottom-dock { gap: 0.85rem; }
