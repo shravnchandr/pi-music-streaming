@@ -25,7 +25,7 @@ cp .env.example .env              # set PI_HOST=<user>@<pi-hostname>.local
 ssh-copy-id <user>@<pi>.local     # key login, once
 ./deploy.sh --setup               # installs Caddy on the Pi (asks for your sudo password)
 scripts/make-scenes.sh            # encodes the videos in backgrounds/
-scripts/make-ambient.sh           # encodes seamless 60s loops from ambient/ (optional)
+scripts/make-ambient.sh           # encodes seamless 3-min loops from ambient/ (optional)
 ./deploy.sh --media               # copies the web app, music, album art, video and ambient loops
 ```
 

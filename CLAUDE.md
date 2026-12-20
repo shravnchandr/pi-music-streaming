@@ -44,7 +44,7 @@ Mac                                         Pi (Raspberry Pi OS trixie, arm64)
 | `deploy.sh` | `--setup` runs install.sh over SSH. `--media` syncs music, art and video. Always syncs `web/` |
 | `scripts/make-video.sh` | One video → `build/video/<name>/NN.mp4` parts + `poster.jpg` |
 | `scripts/make-scenes.sh` | Runs make-video.sh for each video in `backgrounds/` that has no poster yet |
-| `scripts/make-ambient.sh` | Encodes each audio file in `ambient/` into a loudness-normalized (-20 LUFS), seamless 60 s equal-power crossfaded `.m4a` loop in `build/ambient/` |
+| `scripts/make-ambient.sh` | Encodes each audio file in `ambient/` into a loudness-normalized (-20 LUFS), seamless 3-minute equal-power crossfaded `.m4a` loop in `build/ambient/` |
 
 ## How the pieces fit
 

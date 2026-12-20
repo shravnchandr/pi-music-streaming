@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Encode every audio file in ambient/ into a seamless 60-second loop in build/ambient/.
-#   scripts/make-ambient.sh [loop_seconds=60] [fade_seconds=4]
+# Encode every audio file in ambient/ into a seamless 3-minute loop in build/ambient/.
+#   scripts/make-ambient.sh [loop_seconds=180] [fade_seconds=4]
 # Filenames become slugs ("rain.mp3" -> build/ambient/rain.m4a).
 # To redo a layer, delete build/ambient/<name>.m4a and run this again.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-loop_s="${1:-60}"
+loop_s="${1:-180}"
 fade_s="${2:-4}"
 out_dir="$root/build/ambient"
 shopt -s nullglob nocaseglob
