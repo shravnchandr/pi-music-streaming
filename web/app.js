@@ -2061,10 +2061,13 @@ ui.ambientDialog.querySelectorAll("[data-preset]").forEach((btn) => {
 });
 ui.ambientDialog.addEventListener("close", () => {
   ui.ambientBtn.setAttribute("aria-expanded", "false");
-  // Previewing sliders while paused stops cleanly as soon as the mixer closes.
-  if (!playing && ambientAudition) {
-    ambientAudition = false;
-    syncAmbientAll();
+  // Previewing sliders while paused stops cleanly as soon as the mixer closes, and the
+  // AudioContext is suspended even if Clear or a zeroed slider already ended the preview.
+  if (!playing) {
+    if (ambientAudition) {
+      ambientAudition = false;
+      syncAmbientAll();
+    }
     scheduleAudioSuspend();
   }
   // Free decoded PCM buffers for inactive (0%) layers to keep iOS/iPadOS tab memory lean.
