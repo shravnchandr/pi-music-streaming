@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Encode every audio file in ambient/ into a seamless 3-minute loop in build/ambient/.
-#   scripts/make-ambient.sh [loop_seconds=180] [fade_seconds=4]
+# Encode every audio file in ambient/ into a seamless loop in build/ambient/.
+#   scripts/make-ambient.sh [loop_seconds] [fade_seconds=4]
+# Defaults: 90s for rain/vinyl (continuous textures), 180s for cafe/city/others.
 # Filenames become slugs ("rain.mp3" -> build/ambient/rain.m4a).
 # To redo a layer, delete build/ambient/<name>.m4a and run this again.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-loop_s="${1:-180}"
+loop_override="${1:-}"
 fade_s="${2:-4}"
 out_dir="$root/build/ambient"
 shopt -s nullglob nocaseglob
@@ -25,14 +26,20 @@ if ((${#todo[@]} == 0)); then
   exit 0
 fi
 
-echo "Encoding ${#todo[@]} ambient loop(s) (${loop_s}s seamless, ${fade_s}s crossfade):"
+echo "Encoding ${#todo[@]} ambient loop(s) (${fade_s}s crossfade):"
 for f in "${todo[@]}"; do
   name="$(slug "$f")"
   out="$out_dir/$name.m4a"
   dur="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f" | awk '{printf "%d", $1}')"
   # Skip 30s intro when the source is long enough; otherwise start at 0 and fit the loop cleanly.
   skip=30
-  l="$loop_s"
+  if [[ -n "$loop_override" ]]; then
+    l="$loop_override"
+  elif [[ "$name" == "rain" || "$name" == "vinyl" ]]; then
+    l=90
+  else
+    l=180
+  fi
   xf="$fade_s"
   if (( dur < skip + l + xf )); then
     skip=0
