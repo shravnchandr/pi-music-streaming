@@ -84,7 +84,8 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
 - **state:** current `station` (`ALL`, `NYC`, `FAVS`, or album name), a shuffled `queue`,
   `history` (up to 100 entries), `favorites` (Set of track `src` paths) and `current`.
   `store` wraps localStorage under the `lofi.` prefix (`station`, `scene`,
-  `muted`, `video`, `favorites`, `sfx`, `ambient`, `ambientOn`, `lastTrack`) in try/catch. `ensureQueue(min)` tops up `queue`
+  `muted`, `video`, `favorites`, `sfx`, `ambient`, `ambientOn`, `ambientNycLive`,
+  `pauseOnBreak`, `repeatOne`, `lastTrack`) in try/catch. `ensureQueue(min)` tops up `queue`
   for Up Next display without disturbing already-queued tracks.
 - **volume:** two audio decks. Each has a `level` (fade position); `fade()` is an
   equal-power (sin/cos) ramp on desktop/Android. There is no in-app volume slider (device
@@ -110,6 +111,7 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   update (`commit()`) only after `play()` succeeds. The `busy` flag guards against
   overlapping transitions. Call `advance()`, not `start(nextTrack())`, so a skip during a
   transition doesn't drop a track. The crossfade starts `CROSSFADE_S` (4 s) before the end.
+  single-track **Repeat one** (`repeatOne`, `lofi.repeatOne`, toggled via `R`, `#liner-repeat`, or `#repeat-badge`) skips the 4 s crossfade and loops the current track cleanly on `ended`.
   Errors retry with backoff (`onTrackError`).
 - **progress & halo:** the progress bar (`#prog-track`) is an M3 Expressive segmented pill
   slider (`drawProgress()` sets CSS `--p` and `data-at`) with inline `00:00` timestamps and
@@ -130,7 +132,7 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
   (`FAVS`) in the picker and `S` cycle whenever non-empty. Pointer drag on `#vinyl-stage`
   swipes left/right to skip/prev (guarded against `hud-soft` and `swallowClickUntil`), while
   a single tap or clicking `#now` (`Q`) opens `<dialog id="liner">` with a CSS-spinning disc,
-  Favorite toggle, and **Up Next** / **Recent** track lists. `attachSheetSwipe()` adds native
+  clickable `#liner-album` station jump, Favorite toggle, Repeat one + Reshuffle controls, and **Up Next** / **Recent** track lists. `attachSheetSwipe()` adds native
   swipe-down-to-dismiss touch gestures to all 5 mobile bottom sheets at `≤720px`.
 - **nyc weather & mood:** `fetchNycWeather()` queries Open-Meteo (Manhattan 40.7128° N,
   74.0060° W, Celsius, every 15 min when visible) unless `config.weather === false`, to
@@ -178,7 +180,7 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
 - **ambient mixer:** four layers (`rain`, `vinyl`, `city`, `cafe`) controlled via
   `<dialog id="ambient-dialog">` (`A` key) with a master on/off switch (`#ambient-power` /
   `Shift+A`, stored in `lofi.ambientOn`, preserving slider levels), 1-tap presets (*Rainy
-  Night*, *Coffee Shop*, *NYC Late*) and levels stored in `lofi.ambient`. `loadAmbientFiles()` checks `/ambient/`
+  Night*, *Coffee Shop*, *NYC Late*, and dynamic *NYC Live* via `lofi.ambientNycLive` which auto-reblends with Manhattan weather and daypart) and levels stored in `lofi.ambient`. `loadAmbientFiles()` checks `/ambient/`
   for real loops (`build/ambient/*.m4a` from `scripts/make-ambient.sh`); each layer is
   lazily fetched & decoded into a gapless `AudioBufferSourceNode` → per-layer `GainNode` →
   `ambientMaster` (`GainNode`) the first time its slider moves above `0` (independent slider
@@ -188,15 +190,15 @@ rsync uses `--exclude cover.jpg` so its `--delete` doesn't remove the art.
 - **focus & sleep timer:** 2-tab popover `<dialog id="timer-dialog">` (`T` key). Both
   timers compute remaining time against wall-clock deadlines (`focusEndsAt`, `sleepEndsAt`,
   re-synced on `visibilitychange`) so browser background throttling never slows them down.
-  **Focus** (Pomodoro, preserving the user's chosen work duration across breaks) draws
+  **Focus** (Pomodoro, preserving the user's chosen work duration across breaks, tracking 4-session dots with an automatic 15 m long break on the 4th, optional `lofi.pauseOnBreak`, and `+5m` extend) draws
   `#fab-ring` around the Play FAB (stepped without continuous CSS transitions so paused CPU
   stays ~2 ms/s), requests optional `navigator.wakeLock` while active, and plays a two-tone
-  harmonic `playFocusChime()` on completion. **Sleep** smoothly ramps `sleepScale` (music on
+  harmonic `playFocusChime()` on completion. **Sleep** supports `+5m` extend (cancelling any in-progress fade/dim if extended past the 2 m window), smoothly ramps `sleepScale` (music on
   non-iOS + ambient everywhere) and `--sleep-dim` over the final 2 minutes, stops ambient
   layers immediately while silent so there's no end blip, then pauses playback cleanly. A
   single 1 s `timerInterval` runs only while Focus or Sleep is active (0 idle timers
   otherwise).
-- **toast / shortcuts / boot:** keys are Space, N/→, P/←, S, C, L, Q, A, ⇧A, T, M, X, V, F, Z and ?
+- **toast / shortcuts / boot:** keys are Space, N/→, P/←, R, S, C, L, Q, A, ⇧A, T, M, X, V, F, Z and ?
   (`?` opens `<dialog id="shortcuts-dialog">`; keep it, README and this list in sync).
   Media Session binds `play`, `pause`, `nexttrack`, `previoustrack` and `seekto` (omitting
   `seekbackward`/`seekforward` so iOS keeps Previous/Next track buttons on the lock screen)

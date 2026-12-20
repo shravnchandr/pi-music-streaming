@@ -7,8 +7,8 @@ home network, and a small web app plays them on any phone, tablet or laptop.
 - Walking-tour videos in the background, cut into ~12 minute parts and shuffled across scenes with "Drifting to…" scene postcards
 - A spinning record with the album art, and colours taken from each album cover
 - Automatic light/dark theme following New York sunrise and sunset, plus live Manhattan weather (°C)
-- Ambient mixer (Rain, Vinyl Crackle, NYC Hum, Café) using seamless loops from `ambient/` with built-in Web Audio synthesis fallback
-- Focus (Pomodoro) & Sleep timer with a progress ring around Play, gentle chimes, and 2-minute sleep fade/dim
+- Ambient mixer (Rain, Vinyl Crackle, NYC Hum, Café) with 1-tap presets including **NYC Live** (matches Manhattan weather & time of day), using seamless loops from `ambient/` with built-in Web Audio synthesis fallback
+- Focus (Pomodoro) & Sleep timer with a progress ring around Play, 4-session counter with 15-minute long breaks, optional pause-on-break, `+5m` quick-extend, gentle chimes, and 2-minute sleep fade/dim
 - Lock-screen controls, keyboard shortcuts, and a zen mode with a large StandBy desk clock over the NYC sky
 - Installable to your home screen
 - The Pi starts serving on its own when it's plugged in
@@ -56,6 +56,7 @@ To redo a scene, delete `build/video/<scene>/` and run `scripts/make-scenes.sh` 
 | Space | Play / pause |
 | N or → | Next track |
 | P or ← | Previous track (restarts the track if more than 3 s in) |
+| R | Repeat one track on / off |
 | S | Next station |
 | C | Drift to another NYC scene |
 | L | Favorite / unfavorite current track |
@@ -74,7 +75,7 @@ Tap the station name to choose a station (including **Auto NYC Mood**), pin a sc
 and favorite sound effects (off by default, or press **X**). Tap the scene badge under the
 clock (or press **C**) to drift straight into a different NYC scene. Swipe the record left or right
 to skip tracks, tap the heart beside the title (or double-tap the record, or press **L**) to save a favorite (which unlocks a **Favorites** station), or
-tap the record or track title to see Up Next and recently played tracks (with inline heart buttons; swipe down to dismiss bottom sheets on phones). The player remembers your last track across reloads. While music plays,
+tap the record or track title to see Up Next (with a **Reshuffle** button and **Repeat one** toggle; tap the album badge to jump straight into that album's station) and recently played tracks (with inline heart buttons; swipe down to dismiss bottom sheets on phones). The player remembers your last track across reloads. While music plays,
 the controls fade to a faint outline after 7 seconds without input and a large **StandBy**
 desk clock with the date, NYC weather (plus Manhattan local time when away from NYC), active
 timer, and brief new-track reveals appears over the NYC sky (zen mode); move the mouse, tap or press a key to bring

@@ -997,6 +997,23 @@ body.paused .m3-fab { width: 86px; border-radius: 32px; }
   min-width: 2.8rem;
 }
 #duration { text-align: right; }
+.repeat-badge {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  background: rgba(16, 13, 20, 0.52);
+  color: var(--hero-sub);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: transform 0.38s var(--spring-bouncy), background 0.25s var(--effects);
+}
+.repeat-badge:hover { background: rgba(16, 13, 20, 0.72); transform: scale(1.1); }
+.repeat-badge:active { transform: scale(0.88); }
+.repeat-badge[hidden] { display: none; }
+.repeat-badge svg { width: 15px; height: 15px; }
 
 .prog-track {
   position: relative;
@@ -1342,11 +1359,14 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   margin-top: 0.5rem;
   font-size: 0.72rem;
   font-weight: 750;
-  padding: 0.22rem 0.65rem;
+  padding: 0.24rem 0.68rem;
   border-radius: 999px;
   background: var(--primary-container);
   color: var(--on-primary-container);
+  transition: transform 0.38s var(--spring-bouncy), filter 0.22s var(--effects);
 }
+.liner-album:hover { transform: scale(1.04); filter: brightness(1.06); }
+.liner-album:active { transform: scale(0.94); }
 .liner-album[hidden] { display: none; }
 
 .liner-fav-btn {
@@ -1390,6 +1410,22 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
     color 0.28s var(--effects);
 }
 .liner-tabs button.active { background: var(--primary); color: var(--on-primary); }
+
+.liner-queue-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.liner-tool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  padding: 0.36rem 0.74rem;
+}
+.liner-tool-chip svg { width: 15px; height: 15px; flex: none; }
+.liner-tool-chip[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+.liner-tool-chip[hidden] { display: none; }
 
 .liner-row {
   display: flex;
@@ -1518,6 +1554,10 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   flex-wrap: wrap;
   gap: 6px;
 }
+#ambient-dialog .preset-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .preset-chip {
   padding: 0.42rem 0.78rem;
   border-radius: 999px;
@@ -1640,6 +1680,29 @@ dialog[open] { animation: pop-down 0.5s var(--spring-bouncy); }
   font-weight: 650;
   color: var(--on-surface-var);
 }
+.focus-dots {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 0.35rem;
+}
+.focus-dots span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--surface-bright);
+  transition: transform 0.42s var(--spring-bouncy), background 0.28s var(--effects);
+}
+.focus-dots span.done {
+  background: var(--primary);
+  transform: scale(1.12);
+}
+.timer-pref {
+  padding: 0.45rem 0.65rem;
+  margin-top: -0.15rem;
+  font-size: 0.82rem;
+}
+.m3-tonal-btn[hidden] { display: none; }
 .timer-actions {
   display: flex;
   gap: 8px;
